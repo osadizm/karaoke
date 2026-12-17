@@ -52,6 +52,10 @@
     #now .lbl { font-size: 11px; opacity: .6; }
     #nowTitle { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
     #bar button { width: 56px; height: 52px; font-size: 22px; flex-shrink: 0; }
+    #bar button.nc { width: 44px; font-size: 20px; }
+    .nthumb { width: 96px; height: 54px; border-radius: 6px; flex-shrink: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; font-size: 22px; background: linear-gradient(135deg, #1b3f9e, #5a1a8a); }
+    .nthumb small { font-size: 11px; color: #ffeb3b; }
+    .nb { background: #1565c0; border-radius: 6px; padding: 0 6px; font-size: 11px; margin-right: 4px; }
     #toast {
       position: fixed; left: 50%; top: 40%; transform: translate(-50%, -50%); z-index: 10;
       background: rgba(0,0,0,.85); padding: 12px 22px; border-radius: 14px; font-size: 16px;
@@ -88,7 +92,10 @@
     <ul id="queue"><div class="empty">ยังไม่มีเพลงในคิว</div></ul>
 
     <div id="bar">
-      <div id="now"><div class="lbl">กำลังเล่น</div><div id="nowTitle">—</div></div>
+      <div id="now"><div class="lbl">กำลังเล่น</div><div id="nowTitle">—</div><div id="nowSub" class="lbl"></div></div>
+      <button id="btnMelody" class="nc" title="เปิด/ปิดทำนองนำ" hidden>🎤</button>
+      <button id="btnKeyDown" class="nc" title="ลงคีย์" hidden>♭</button>
+      <button id="btnKeyUp" class="nc" title="ขึ้นคีย์" hidden>♯</button>
       <button id="btnPlay" title="เล่น / หยุด">⏯</button>
       <button id="btnNext" title="เพลงถัดไป">⏭</button>
     </div>

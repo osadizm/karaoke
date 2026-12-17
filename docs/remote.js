@@ -70,17 +70,21 @@
 
   // ---------- แสดงคิวจากจอเล่น ----------
   function onState(d) {
+    if (d && d.t === 'ncnResults') return onNick(d);
     if (!d || d.t !== 'state') return;
     last = d;
     $('#nowTitle').textContent = d.current ? d.current.title : '— ยังไม่มีเพลง —';
+    const isN = d.current && d.current.src === 'ncn';
+    document.querySelectorAll('.nc').forEach(b => { b.hidden = !isN; });
+    $('#nowSub').textContent = isN ? d.ncnStatus || '' : '';
     $('#btnPlay').textContent = d.current && !d.paused ? '⏸' : '▶️';
     $('#qcount').textContent = d.queue.length;
     $('#queue').innerHTML = d.queue.length
       ? d.queue.map((s, i) => `
         <li>
           <div class="num">${i + 1}</div>
-          <img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt="" loading="lazy">
-          <div class="info"><div class="t">${esc(s.title)}</div><div class="m">${esc(fmtTime(s.duration))}</div></div>
+          ${s.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(s.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt="" loading="lazy">`}
+          <div class="info"><div class="t">${esc(s.title)}</div><div class="m">${s.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(s.duration))}</div></div>
           <button class="rm" data-id="${esc(s.id)}">✕</button>
         </li>`).join('')
       : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
@@ -90,6 +94,9 @@
     if (send({ t: 'remove', id: b.dataset.id })) toast('ลบออกจากคิวแล้ว');
   });
   $('#btnPlay').onclick = () => send({ t: 'pause' });
+  $('#btnMelody').onclick = () => send({ t: 'melody' });
+  $('#btnKeyUp').onclick = () => send({ t: 'key', d: 1 });
+  $('#btnKeyDown').onclick = () => send({ t: 'key', d: -1 });
   $('#btnNext').onclick = () => { if (send({ t: 'next' })) toast('⏭ เพลงถัดไป'); };
 
   // ---------- ค้นหา (ใช้ตัวกลาง Worker เดียวกับจอเล่น, สำรองด้วย API key) ----------
@@ -100,20 +107,32 @@
   $('#suffix').onchange = () => store.set('karaoke.remote.suffix', $('#suffix').checked);
   let results = [];
 
+  // ค้นเพลง Nick Karaoke ในเครื่องที่เป็นจอเล่น (ถามผ่านการเชื่อมต่อ)
+  let ridSeq = 0; const pending = new Map();
+  function searchNick(q) {
+    if (!(conn && conn.open) || !last.nick) return Promise.resolve([]);
+    const rid = ++ridSeq;
+    return new Promise(res => {
+      pending.set(rid, res);
+      conn.send({ t: 'ncnSearch', q, rid });
+      setTimeout(() => { if (pending.has(rid)) { pending.delete(rid); res([]); } }, 4000);
+    });
+  }
+  function onNick(d) { const r = pending.get(d.rid); if (r) { pending.delete(d.rid); r(d.results || []); } }
+
   $('#form').addEventListener('submit', async e => {
     e.preventDefault();
     let q = $('#q').value.trim();
     if (!q) return;
+    const nickP = searchNick(q);
     $('#q').blur();                 // เก็บคีย์บอร์ด
     if ($('#suffix').checked && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
     $('#resultsTitle').hidden = false;
     $('#results').innerHTML = '<div class="empty">กำลังค้นหา…</div>';
-    try {
-      results = await search(q);
-      renderResults();
-    } catch (err) {
-      $('#results').innerHTML = `<div class="empty">⚠ ${esc(err.message)}</div>`;
-    }
+    const [nick, yt] = await Promise.all([nickP, search(q).then(r => ({ r }), err => ({ err }))]);
+    results = nick.concat(yt.r || []);
+    if (results.length || !yt.err) renderResults();
+    else $('#results').innerHTML = `<div class="empty">⚠ ${esc(yt.err.message)}</div>`;
   });
 
   async function search(q) {
@@ -136,8 +155,8 @@
   function renderResults() {
     $('#results').innerHTML = results.length ? results.map((r, i) => `
       <li>
-        <img src="https://i.ytimg.com/vi/${esc(r.id)}/mqdefault.jpg" alt="" loading="lazy">
-        <div class="info"><div class="t">${esc(r.title)}</div><div class="m">${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}</div></div>
+        ${r.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(r.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(r.id)}/mqdefault.jpg" alt="" loading="lazy">`}
+        <div class="info"><div class="t">${esc(r.title)}</div><div class="m">${r.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}</div></div>
         <div class="acts">
           <button class="add" data-i="${i}">+ จอง</button>
           <button class="now" data-i="${i}">▶ เลย</button>
@@ -148,7 +167,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const r = results[+b.dataset.i]; if (!r) return;
     const now = b.classList.contains('now');
-    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration }, now })) {
+    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src }, now })) {
       toast(now ? '▶ เล่นทันที: ' + r.title : `✔ จองแล้ว (คิวที่ ${last.queue.length + 1})`);
     }
   });

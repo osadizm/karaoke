@@ -10,6 +10,20 @@
 </head>
 <body>
   <div id="player"></div>
+
+  <!-- จอเนื้อร้องสำหรับเพลง Nick Karaoke (MIDI) -->
+  <div id="ncnStage" hidden>
+    <div id="ncnHead">
+      <div id="ncnTitle"></div>
+      <div id="ncnArtist"></div>
+      <div id="ncnStatus"></div>
+    </div>
+    <div id="ncnLyrics">
+      <div class="ln l0"></div>
+      <div class="ln l1"></div>
+    </div>
+  </div>
+  <div id="ncnPerm" hidden>🎹 กด <b>Enter</b> (หรือแตะที่นี่) เพื่ออนุญาตให้อ่านโฟลเดอร์เพลง Nick Karaoke</div>
   <!-- ช่องรับพิมพ์ที่มองไม่เห็น: รับตัวอักษรตลอดเวลา (รองรับ IME / แป้นภาษาไทย) -->
   <input id="catch" autocomplete="off" aria-hidden="true" tabindex="-1">
 
@@ -30,6 +44,9 @@
     <button id="tbPlay" class="tbtn" title="เล่น / หยุด">⏯</button>
     <button id="tbNext" class="tbtn" title="เพลงถัดไป">⏭</button>
     <button id="tbRemote" class="tbtn" title="แสดง QR รีโมต">📱</button>
+    <button id="tbMelody" class="tbtn ncnonly" title="เปิด/ปิดทำนองนำ">🎤</button>
+    <button id="tbKeyUp" class="tbtn ncnonly" title="ขึ้นคีย์">♯</button>
+    <button id="tbKeyDown" class="tbtn ncnonly" title="ลงคีย์">♭</button>
   </div>
   <div id="tapHint" hidden>แตะที่วิดีโอเพื่อเริ่มเล่น ▶</div>
 
@@ -51,7 +68,7 @@
         <span id="searching" hidden>กำลังค้นหา…</span>
         <button id="closeSearch" class="tbtn small" title="ปิด">✕</button>
       </div>
-      <div class="opts"><span id="suffixOpt"></span></div>
+      <div class="opts"><span id="suffixOpt"></span><br><span id="ncnOpt" hidden></span></div>
       <div class="cols">
         <ul id="results"></ul>
         <div class="queuebox">
@@ -83,6 +100,9 @@
         <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
         <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
         <tr><td>F9</td><td>แสดง QR code ให้มือถือสแกนเป็นรีโมตจองเพลง</td></tr>
+        <tr><td>F10</td><td>เชื่อม / อัปเดตคลังเพลง Nick Karaoke ในเครื่อง (Shift+F10 เปลี่ยนโฟลเดอร์)</td></tr>
+        <tr><td>Tab (เพลง Nick)</td><td>เปิด / ปิดทำนองนำ (เสียงเครื่องดนตรีที่เล่นทำนองร้อง)</td></tr>
+        <tr><td>Shift + ↑ / ↓ (เพลง Nick)</td><td>ขึ้น / ลงคีย์ทีละครึ่งเสียง</td></tr>
         <tr><td>F11</td><td>เต็มจอ</td></tr>
       </table>
       <p class="small">เวอร์ชันเว็บนี้เล่นผ่าน YouTube โดยตรง จึงแยกเสียงซ้าย/ขวาไม่ได้ ถ้าต้องการตัดเสียงร้อง ให้ใช้เวอร์ชันที่รันในเครื่อง</p>
