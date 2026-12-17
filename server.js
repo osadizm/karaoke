@@ -216,6 +216,8 @@ function startDownload(id) {
 // ---------- API ----------
 const app = express();
 app.use(express.static(path.join(ROOT, 'public')));
+// เวอร์ชันเว็บ (โฟลเดอร์ docs: เพลง Nick, รีโมตมือถือ, ปุ่ม iPad) เปิดจากเครื่องได้ที่ /web/
+app.use('/web', express.static(path.join(ROOT, 'docs')));
 
 app.get('/api/info', (req, res) => {
   res.json({ ytdlp: YTDLP_VERSION, ffmpeg: HAS_FFMPEG });
@@ -307,6 +309,7 @@ app.post('/api/cache/clear', async (req, res) => {
 const server = app.listen(PORT, () => {
   console.log('==============================================');
   console.log(`  🎤 Karaoke พร้อมใช้งาน: http://localhost:${PORT}`);
+  console.log(`  🎹 เวอร์ชันเว็บ (เพลง Nick / รีโมตมือถือ): http://localhost:${PORT}/web/`);
   console.log('==============================================');
   if (!YTDLP_VERSION) console.warn('⚠ ไม่พบ yt-dlp — ใส่ yt-dlp(.exe) ไว้ในโฟลเดอร์ bin/ หรือติดตั้งให้อยู่ใน PATH');
   else console.log(`  yt-dlp ${YTDLP_VERSION}`);
