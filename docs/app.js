@@ -16,7 +16,9 @@
   };
   const settings = Object.assign({ suffix: true, volume: 80, apiKey: '' }, store.get('karaoke.web.settings', {}));
   const saveSettings = () => store.set('karaoke.web.settings', settings);
-  const apiKey = () => settings.apiKey || (window.KARAOKE_CONFIG && window.KARAOKE_CONFIG.apiKey) || '';
+  const CFG = window.KARAOKE_CONFIG || {};
+  const apiKey = () => settings.apiKey || CFG.apiKey || '';
+  const searchUrl = () => (CFG.searchUrl || '').replace(/\/+$/, '');
 
   const state = {
     queue: store.get('karaoke.web.queue', []),
@@ -207,7 +209,7 @@
     state.yt = [];
     searchLocal(q);
     // ค้น YouTube เมื่อหยุดพิมพ์ 1.2 วินาที (ประหยัดโควตา) หรือกด Enter
-    if (q.length >= 2) searchTimer = setTimeout(() => searchYT(q), 1200);
+    if (q.length >= 2) searchTimer = setTimeout(() => searchYT(q), searchUrl() ? 700 : 1200);
   }
 
   function searchLocal(q) {
@@ -226,7 +228,7 @@
 
   async function searchYT(rawQ) {
     searchTimer = null;
-    if (!apiKey()) { openSettings(); return; }
+    if (!searchUrl() && !apiKey()) { openSettings(); return; }
     let q = rawQ;
     if (settings.suffix && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
     const seq = ++state.searchSeq;
@@ -236,6 +238,36 @@
 
     els.searching.hidden = false;
     try {
+      let rows = null, proxyErr = '';
+      // 1) ค้นผ่านตัวกลาง Cloudflare Worker (ไม่ใช้โควตา)
+      if (searchUrl()) {
+        try {
+          const r = await fetch(searchUrl() + '/?q=' + encodeURIComponent(q)).then(r => r.json());
+          if (r.error) throw new Error(r.error);
+          rows = r.results || [];
+        } catch (e) { proxyErr = e.message || 'ติดต่อตัวกลางค้นหาไม่ได้'; console.warn('worker search failed:', e); }
+      }
+      // 2) สำรอง: YouTube Data API
+      if (rows === null) {
+        if (!apiKey()) throw new Error('ค้นหาไม่สำเร็จ: ' + proxyErr);
+        rows = await searchApi(q);
+      }
+      searchCache[q] = { t: Date.now(), rows };
+      const keys = Object.keys(searchCache);
+      if (keys.length > 80) keys.sort((a, b) => searchCache[a].t - searchCache[b].t).slice(0, keys.length - 80).forEach(k => delete searchCache[k]);
+      store.set(CACHE_KEY, searchCache);
+      if (seq !== state.searchSeq) return;
+      state.yt = rows;
+      mergeResults();
+    } catch (e) {
+      if (seq === state.searchSeq) osd('⚠ ' + e.message, 4500);
+    } finally {
+      if (seq === state.searchSeq) els.searching.hidden = true;
+    }
+  }
+
+  async function searchApi(q) {
+    {
       const p = new URLSearchParams({
         part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '20', q, key: apiKey(),
       });
@@ -256,17 +288,7 @@
         const dur = Object.fromEntries((d.items || []).map(v => [v.id, isoDur(v.contentDetails.duration)]));
         rows = rows.map(x => ({ ...x, duration: dur[x.id] || 0 }));
       }
-      searchCache[q] = { t: Date.now(), rows };
-      const keys = Object.keys(searchCache);
-      if (keys.length > 80) keys.sort((a, b) => searchCache[a].t - searchCache[b].t).slice(0, keys.length - 80).forEach(k => delete searchCache[k]);
-      store.set(CACHE_KEY, searchCache);
-      if (seq !== state.searchSeq) return;
-      state.yt = rows;
-      mergeResults();
-    } catch (e) {
-      if (seq === state.searchSeq) osd('⚠ ' + e.message, 4500);
-    } finally {
-      if (seq === state.searchSeq) els.searching.hidden = true;
+      return rows;
     }
   }
 
@@ -413,6 +435,6 @@
 
   // ---------- เริ่มต้น ----------
   renderQueue(); updateNextbar(); focusCatcher();
-  if (!apiKey()) setTimeout(openSettings, 300);
+  if (!apiKey() && !searchUrl()) setTimeout(openSettings, 300);
   else if (state.queue.length) osd(`มีเพลงค้างในคิว ${state.queue.length} เพลง — กด Space เพื่อเริ่ม`, 4000);
 })();

@@ -20,7 +20,19 @@ repo นี้มีให้ 2 แบบ
 3. ที่ Source เลือก **Deploy from a branch** → Branch: `main` → Folder: **`/docs`** → Save
 4. รอ 1–2 นาที จะได้ลิงก์ `https://<ชื่อผู้ใช้>.github.io/<ชื่อ repo>/`
 
-### ขอ YouTube API key (ฟรี)
+### ตัวกลางค้นหาบน Cloudflare Workers (แนะนำ: ไม่ต้องใช้ API key ค้นได้ 100,000 ครั้งต่อวัน)
+1. เข้า https://dash.cloudflare.com แล้วไปที่ **Workers & Pages** → **Create** → **Create Worker** (Start with Hello World)
+2. ตั้งชื่อ เช่น `karaoke-search` แล้วกด **Deploy**
+3. กด **Edit code** ลบโค้ดเดิมทั้งหมด แล้ววางโค้ดจาก `worker/worker.js` ลงไป จากนั้นกด **Deploy**
+   (ถ้าใช้โดเมนอื่นที่ไม่ใช่ `osadizm.github.io` ให้แก้ `ALLOWED_ORIGINS` ในโค้ดก่อน)
+4. คัดลอกลิงก์ worker เช่น `https://karaoke-search.<ชื่อบัญชี>.workers.dev`
+   แล้วลองเปิด `ลิงก์/?q=นักมายากล` ในเบราว์เซอร์ ถ้าใช้ได้จะเห็นรายชื่อเพลงเป็น JSON
+5. ใส่ลิงก์ใน `docs/config.js` ที่ `searchUrl: '...'` แล้ว commit
+
+ถ้าตัวกลางใช้ไม่ได้ (เช่น YouTube เปลี่ยนรูปแบบ) และมีการใส่ API key ไว้ด้วย เว็บจะสลับไปใช้ API key ให้อัตโนมัติ
+หมายเหตุ: ตัวกลางนี้ดึงผลจากหน้าค้นหาของ YouTube โดยตรง ซึ่งขัดกับข้อกำหนดการใช้งานของ YouTube เหมือนแบบรันในเครื่อง
+
+### (สำรอง) ขอ YouTube API key (ฟรี)
 1. เข้า https://console.cloud.google.com แล้วสร้างโปรเจกต์
 2. ไปที่ **APIs & Services → Library** ค้นหา **YouTube Data API v3** แล้วกด **Enable**
 3. ไปที่ **Credentials → Create credentials → API key**
