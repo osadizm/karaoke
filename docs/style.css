@@ -222,8 +222,8 @@ body.touch #suffixOpt { cursor: pointer; padding: 6px 0; display: inline-block; 
 #ncnStatus { font-size: clamp(15px, 1.6vw, 22px); color: #ffeb3b; margin-top: 12px; opacity: .9; }
 #ncnLyrics { position: absolute; left: 0; right: 0; bottom: 9vh; padding: 0 5vw; }
 #ncnLyrics .ln { min-height: 1.45em; font-size: clamp(30px, 5.2vw, 84px); font-weight: 600; line-height: 1.45; }
-#ncnLyrics .l0 { text-align: left; }
-#ncnLyrics .l1 { text-align: right; margin-top: .25em; }
+#ncnLyrics .l0, #ncnLyrics .l1 { text-align: center; }
+#ncnLyrics .l1 { margin-top: .25em; }
 #ncnLyrics .wrap { position: relative; display: inline-block; white-space: nowrap; max-width: 100%; }
 #ncnLyrics .base { color: #fff; -webkit-text-stroke: 2px #001; paint-order: stroke fill; text-shadow: 0 3px 8px rgba(0,0,0,.7); }
 #ncnLyrics .fill { position: absolute; left: 0; top: 0; height: 100%; overflow: hidden; white-space: nowrap; width: 0; }
@@ -248,3 +248,5 @@ body.ncn #pausedBadge { z-index: 20; }
 #nowbar, #nextbar, #osd, #search, #help, #settings, #remoteBox, #toolbar, #pausedBadge, #tapHint { z-index: 20; }
 #search, #help, #settings { z-index: 30; }
 #osd { z-index: 40; }
+
+.ncnidle { font-size: 18px; height: auto; padding: 10px 20px; margin-top: 18px; }
