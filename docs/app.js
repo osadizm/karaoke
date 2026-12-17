@@ -61,7 +61,7 @@
   window.onYouTubeIframeAPIReady = () => {
     player = new YT.Player('player', {
       width: '100%', height: '100%',
-      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0 },
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0, cc_lang_pref: 'none' },
       events: {
         onReady: () => {
           playerReady = true;
@@ -70,8 +70,10 @@
         },
         onStateChange: e => {
           if (e.data === YT.PlayerState.ENDED) playNext();
-          else if (e.data === YT.PlayerState.PLAYING) els.paused.hidden = true;
+          else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); }
         },
+        // YouTube โหลดโมดูลคำบรรยายทีหลัง → ปิดอีกครั้งเมื่อมันโหลด
+        onApiChange: hideCaptions,
         onError: e => {
           const why = (e.data === 101 || e.data === 150) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'เล่นคลิปนี้ไม่ได้';
           osd(`⚠ ${why} — ข้ามไปเพลงถัดไป`, 3000);
@@ -80,6 +82,15 @@
       },
     });
   };
+
+  // ปิดคำบรรยายอัตโนมัติ (CC) ของ YouTube ที่ขึ้นทับเนื้อเพลง เช่น [Music] [Applause]
+  function hideCaptions() {
+    if (!playerReady) return;
+    for (const m of ['captions', 'cc']) {
+      try { player.unloadModule(m); } catch { /* ignore */ }
+    }
+    try { player.setOption('captions', 'track', {}); } catch { /* ignore */ }
+  }
 
   function loadVideo(id) {
     if (playerReady) player.loadVideoById(id);
