@@ -137,3 +137,55 @@ b { color: #ffeb3b; font-weight: 600; }
   background: rgba(255,255,255,.08); border: 2px solid #ff4fd8; border-radius: 10px; padding: 8px 14px; outline: none;
 }
 .note { font-size: 14px; opacity: .7; }
+
+/* ---------- จอสัมผัส (iPad / มือถือ) ---------- */
+.tbtn {
+  font: inherit; font-size: 26px; color: #fff; cursor: pointer;
+  background: rgba(20, 10, 40, .72); border: 1px solid rgba(255,255,255,.25);
+  border-radius: 14px; min-width: 58px; height: 58px; padding: 0 12px;
+  -webkit-tap-highlight-color: transparent; touch-action: manipulation;
+}
+.tbtn:active { background: rgba(255, 79, 216, .45); }
+.tbtn.small { min-width: 44px; height: 44px; font-size: 20px; }
+.tbtn.on { background: rgba(255, 79, 216, .55); border-color: #ff4fd8; }
+#toolbar {
+  position: fixed; right: 14px; top: 50%; transform: translateY(-50%);
+  display: none; flex-direction: column; gap: 12px; z-index: 50;
+  transition: opacity .5s;
+}
+#toolbar.dim { opacity: .35; }
+body.touch #toolbar { display: flex; }
+body.touch { cursor: default; }
+#closeSearch { display: none; }
+body.touch #closeSearch { display: inline-block; }
+#settings .row { display: flex; gap: 10px; margin-top: 10px; }
+#settings .row .tbtn { font-size: 18px; height: 46px; }
+#results li .playnow {
+  margin-left: auto; flex-shrink: 0; font-size: 15px; height: 40px; min-width: 0;
+}
+#queue li .rm {
+  background: none; border: 0; color: #e57373; font-size: 18px; cursor: pointer; padding: 0 6px;
+}
+#tapHint {
+  position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); z-index: 40;
+  background: rgba(0,0,0,.8); padding: 12px 26px; border-radius: 30px; font-size: 22px;
+  pointer-events: none;
+}
+body.needtap #player, body.needtap #player iframe { pointer-events: auto; }
+body.needtap #idle { display: none !important; }
+#q { -webkit-appearance: none; appearance: none; }
+#q::-webkit-search-cancel-button { display: none; }
+
+@media (max-width: 760px) {
+  .panel { padding: 12px; }
+  .cols { flex-direction: column; }
+  .queuebox { width: 100%; border-left: 0; padding-left: 0; border-top: 1px solid rgba(255,255,255,.12); padding-top: 8px; max-height: 30vh; }
+  #results img { width: 96px; height: 54px; }
+  #results .t { font-size: 17px; }
+  .keys { display: none; }
+  #nowbar, #nextbar { font-size: 15px; max-width: 70vw; }
+  #nextbar { top: 56px; }
+}
+
+body.touch .keys, body.touch #idle .hint.small { display: none; }
+body.touch #suffixOpt { cursor: pointer; padding: 6px 0; display: inline-block; }

@@ -24,12 +24,21 @@
   <div id="pausedBadge" hidden>⏸ หยุดชั่วคราว</div>
   <div id="osd"></div>
 
+  <!-- ปุ่มสำหรับจอสัมผัส (iPad / มือถือ) -->
+  <div id="toolbar">
+    <button id="tbKeyboard" class="tbtn" title="ค้นหา / เรียก-เก็บคีย์บอร์ด">⌨️</button>
+    <button id="tbPlay" class="tbtn" title="เล่น / หยุด">⏯</button>
+    <button id="tbNext" class="tbtn" title="เพลงถัดไป">⏭</button>
+  </div>
+  <div id="tapHint" hidden>แตะที่วิดีโอเพื่อเริ่มเล่น ▶</div>
+
   <div id="search" hidden>
     <div class="panel">
       <div class="search-row">
         <span class="icon">🔍</span>
-        <input id="q" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อเพลง / ศิลปิน">
+        <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="พิมพ์ชื่อเพลง / ศิลปิน">
         <span id="searching" hidden>กำลังค้นหา…</span>
+        <button id="closeSearch" class="tbtn small" title="ปิด">✕</button>
       </div>
       <div class="opts"><span id="suffixOpt"></span></div>
       <div class="cols">
@@ -76,6 +85,7 @@
         แล้วเปิดใช้งาน YouTube Data API v3 จากนั้นไปที่ Credentials แล้วกด Create API key</p>
       <input id="apiKey" autocomplete="off" spellcheck="false" placeholder="วาง API key ที่นี่ แล้วกด Enter">
       <p class="note">คีย์จะถูกเก็บไว้เฉพาะในเบราว์เซอร์นี้ · Enter บันทึก · Esc ปิด</p>
+      <div class="row"><button id="saveKey" class="tbtn">บันทึก</button><button id="closeKey" class="tbtn">ปิด</button></div>
     </div>
   </div>
 
