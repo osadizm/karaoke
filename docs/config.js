@@ -1,4 +1,4 @@
 window.KARAOKE_CONFIG = {
-  searchUrl: 'karaoke-search.osadizm.workers.dev',
+  searchUrl: 'https://https://karaoke-search.osadizm.workers.dev',
   apiKey: '',
 };
