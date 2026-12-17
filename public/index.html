@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🎤 Karaoke</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <video id="video" playsinline preload="auto"></video>
+  <!-- ช่องรับพิมพ์ที่มองไม่เห็น: รับตัวอักษรตลอดเวลา (รองรับ IME / แป้นภาษาไทย) -->
+  <input id="catch" autocomplete="off" aria-hidden="true" tabindex="-1">
+
+  <div id="idle">
+    <div class="logo">🎤 KARAOKE</div>
+    <div class="hint">พิมพ์ชื่อเพลงได้เลย แล้วกด <b>Enter</b> เพื่อจองเพลง</div>
+    <div class="hint small">กด <b>F1</b> ดูปุ่มลัดทั้งหมด</div>
+    <div id="sysmsg" class="hint warn"></div>
+  </div>
+
+  <div id="loading" hidden>
+    <div class="spinner"></div>
+    <div id="loadingText"></div>
+    <div class="bar"><div id="loadingBar"></div></div>
+  </div>
+
+  <div id="nowbar" class="fade"></div>
+  <div id="nextbar"></div>
+  <div id="pausedBadge" hidden>⏸ หยุดชั่วคราว</div>
+  <div id="osd"></div>
+
+  <div id="search" hidden>
+    <div class="panel">
+      <div class="search-row">
+        <span class="icon">🔍</span>
+        <input id="q" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อเพลง / ศิลปิน">
+        <span id="searching" hidden>กำลังค้นหา…</span>
+      </div>
+      <div class="opts">
+        <span id="suffixOpt"></span>
+      </div>
+      <div class="cols">
+        <ul id="results"></ul>
+        <div class="queuebox">
+          <h3>คิวเพลง <span id="qcount">0</span></h3>
+          <ol id="queue"></ol>
+        </div>
+      </div>
+      <div class="keys">
+        <b>↑↓</b> เลือก · <b>Enter</b> จองเพลง · <b>Ctrl+Enter</b> เล่นทันที ·
+        <b>F2</b> เติม "karaoke" อัตโนมัติ · <b>Shift+Del</b> ลบเพลงออกจากเครื่อง · <b>Esc</b> ปิด
+      </div>
+    </div>
+  </div>
+
+  <div id="help" hidden>
+    <div class="panel">
+      <h2>ปุ่มลัด (ใช้แป้นพิมพ์อย่างเดียว)</h2>
+      <table>
+        <tr><td>พิมพ์ตัวอักษรอะไรก็ได้</td><td>เปิดช่องค้นหาเพลง (เพลงยังเล่นต่อด้านหลัง)</td></tr>
+        <tr><td>↑ / ↓ แล้ว Enter</td><td>เลือกเพลงและจองเข้าคิว</td></tr>
+        <tr><td>Ctrl + Enter</td><td>เล่นเพลงที่เลือกทันที (ตัดเพลงปัจจุบัน)</td></tr>
+        <tr><td>Space</td><td>เล่น / หยุดชั่วคราว</td></tr>
+        <tr><td>End หรือ Ctrl + →</td><td>ข้ามไปเพลงถัดไป</td></tr>
+        <tr><td>Home</td><td>เริ่มเพลงนี้ใหม่</td></tr>
+        <tr><td>← / →</td><td>ถอย / เดินหน้า 5 วินาที</td></tr>
+        <tr><td>Tab</td><td>เปิด / ปิดเสียงร้อง</td></tr>
+        <tr><td>Shift + Tab</td><td>สลับช่องดนตรี (ซ้าย → ขวา → ตัดเสียงกลาง) ใช้เมื่อปิดเสียงร้องแล้วยังได้ยินเสียงร้อง</td></tr>
+        <tr><td>+ / − (หรือ ↑ / ↓ ตอนปิดช่องค้นหา)</td><td>เพิ่ม / ลดเสียง</td></tr>
+        <tr><td>Enter (ตอนปิดช่องค้นหา)</td><td>ดูคิวเพลง</td></tr>
+        <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
+        <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
+        <tr><td>Shift + Delete (ในช่องค้นหา)</td><td>ลบเพลงที่เลือกออกจากเครื่อง</td></tr>
+        <tr><td>F6</td><td>เปิด / ปิด ลบเพลงออกจากเครื่องอัตโนมัติหลังร้องจบ</td></tr>
+        <tr><td>F8 (กด 2 ครั้ง)</td><td>ลบเพลงที่เก็บไว้ในเครื่องทั้งหมด</td></tr>
+        <tr><td>F11</td><td>เต็มจอ</td></tr>
+        <tr><td>Esc</td><td>ปิดหน้าต่างนี้ / ปิดช่องค้นหา</td></tr>
+      </table>
+      <p class="small">ระบบจำแยกตามเพลงว่าเลือกมีหรือไม่มีเสียงร้อง และดนตรีอยู่ช่องไหน เปิดเพลงเดิมครั้งหน้าจะตั้งค่าเดิมให้อัตโนมัติ</p>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>

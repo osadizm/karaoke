@@ -1,0 +1,86 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🎤 Karaoke</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <div id="player"></div>
+  <!-- ช่องรับพิมพ์ที่มองไม่เห็น: รับตัวอักษรตลอดเวลา (รองรับ IME / แป้นภาษาไทย) -->
+  <input id="catch" autocomplete="off" aria-hidden="true" tabindex="-1">
+
+  <div id="idle">
+    <div class="logo">🎤 KARAOKE</div>
+    <div class="hint">พิมพ์ชื่อเพลงได้เลย แล้วกด <b>Enter</b> เพื่อจองเพลง</div>
+    <div class="hint small">กด <b>F1</b> ดูปุ่มลัดทั้งหมด · <b>F3</b> ตั้งค่า API key</div>
+  </div>
+
+  <div id="nowbar" class="fade"></div>
+  <div id="nextbar"></div>
+  <div id="pausedBadge" hidden>⏸ หยุดชั่วคราว</div>
+  <div id="osd"></div>
+
+  <div id="search" hidden>
+    <div class="panel">
+      <div class="search-row">
+        <span class="icon">🔍</span>
+        <input id="q" autocomplete="off" spellcheck="false" placeholder="พิมพ์ชื่อเพลง / ศิลปิน">
+        <span id="searching" hidden>กำลังค้นหา…</span>
+      </div>
+      <div class="opts"><span id="suffixOpt"></span></div>
+      <div class="cols">
+        <ul id="results"></ul>
+        <div class="queuebox">
+          <h3>คิวเพลง <span id="qcount">0</span></h3>
+          <ol id="queue"></ol>
+        </div>
+      </div>
+      <div class="keys">
+        <b>↑↓</b> เลือก · <b>Enter</b> จองเพลง · <b>Ctrl+Enter</b> เล่นทันที ·
+        <b>F2</b> เติม "karaoke" อัตโนมัติ · <b>Esc</b> ปิด
+      </div>
+    </div>
+  </div>
+
+  <div id="help" hidden>
+    <div class="panel">
+      <h2>ปุ่มลัด (ใช้แป้นพิมพ์อย่างเดียว)</h2>
+      <table>
+        <tr><td>พิมพ์ตัวอักษรอะไรก็ได้</td><td>เปิดช่องค้นหาเพลง (เพลงยังเล่นต่อด้านหลัง)</td></tr>
+        <tr><td>↑ / ↓ แล้ว Enter</td><td>เลือกเพลงและจองเข้าคิว</td></tr>
+        <tr><td>Ctrl + Enter</td><td>เล่นเพลงที่เลือกทันที</td></tr>
+        <tr><td>Space</td><td>เล่น / หยุดชั่วคราว</td></tr>
+        <tr><td>End หรือ Ctrl + →</td><td>ข้ามไปเพลงถัดไป</td></tr>
+        <tr><td>Home</td><td>เริ่มเพลงนี้ใหม่</td></tr>
+        <tr><td>← / →</td><td>ถอย / เดินหน้า 5 วินาที</td></tr>
+        <tr><td>+ / − (หรือ ↑ / ↓ ตอนปิดช่องค้นหา)</td><td>เพิ่ม / ลดเสียง</td></tr>
+        <tr><td>Enter (ตอนปิดช่องค้นหา)</td><td>ดูคิวเพลง</td></tr>
+        <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
+        <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
+        <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
+        <tr><td>F11</td><td>เต็มจอ</td></tr>
+      </table>
+      <p class="small">เวอร์ชันเว็บนี้เล่นผ่าน YouTube โดยตรง จึงแยกเสียงซ้าย/ขวาไม่ได้ ถ้าต้องการตัดเสียงร้อง ให้ใช้เวอร์ชันที่รันในเครื่อง</p>
+    </div>
+  </div>
+
+  <div id="settings" hidden>
+    <div class="panel">
+      <h2>⚙ ตั้งค่า YouTube API key</h2>
+      <p>การค้นหาเพลงต้องใช้ YouTube Data API v3 key (ขอฟรีได้ ค้นหาได้ประมาณ 100 ครั้งต่อวัน)</p>
+      <p>ขอคีย์ได้ที่ <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>
+        แล้วเปิดใช้งาน YouTube Data API v3 จากนั้นไปที่ Credentials แล้วกด Create API key</p>
+      <input id="apiKey" autocomplete="off" spellcheck="false" placeholder="วาง API key ที่นี่ แล้วกด Enter">
+      <p class="note">คีย์จะถูกเก็บไว้เฉพาะในเบราว์เซอร์นี้ · Enter บันทึก · Esc ปิด</p>
+    </div>
+  </div>
+
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>

@@ -1,0 +1,418 @@
+// Karaoke Web — เวอร์ชัน GitHub Pages (เล่นผ่าน YouTube โดยตรง, ใช้แป้นพิมพ์ล้วน)
+(() => {
+  'use strict';
+  const $ = s => document.querySelector(s);
+  const els = {
+    idle: $('#idle'), nowbar: $('#nowbar'), nextbar: $('#nextbar'), paused: $('#pausedBadge'), osd: $('#osd'),
+    search: $('#search'), q: $('#q'), searching: $('#searching'), results: $('#results'),
+    queue: $('#queue'), qcount: $('#qcount'), suffixOpt: $('#suffixOpt'), help: $('#help'),
+    settings: $('#settings'), apiKey: $('#apiKey'), catcher: $('#catch'),
+  };
+
+  // ---------- เก็บค่า ----------
+  const store = {
+    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+  };
+  const settings = Object.assign({ suffix: true, volume: 80, apiKey: '' }, store.get('karaoke.web.settings', {}));
+  const saveSettings = () => store.set('karaoke.web.settings', settings);
+  const apiKey = () => settings.apiKey || (window.KARAOKE_CONFIG && window.KARAOKE_CONFIG.apiKey) || '';
+
+  const state = {
+    queue: store.get('karaoke.web.queue', []),
+    history: store.get('karaoke.web.history', []),   // เพลงที่เคยจอง — ค้นได้ทันทีโดยไม่เสียโควตา
+    current: null, local: [], yt: [], results: [], sel: 0, searchSeq: 0,
+  };
+  const saveQueue = () => store.set('karaoke.web.queue', state.queue);
+
+  function remember(item) {
+    state.history = [item, ...state.history.filter(h => h.id !== item.id)].slice(0, 500);
+    store.set('karaoke.web.history', state.history);
+  }
+
+  // ---------- OSD / แถบสถานะ ----------
+  let osdTimer, nowTimer;
+  function osd(text, ms = 1600) {
+    els.osd.textContent = text;
+    els.osd.classList.add('show');
+    clearTimeout(osdTimer);
+    osdTimer = setTimeout(() => els.osd.classList.remove('show'), ms);
+  }
+  function showNow() {
+    if (!state.current) return;
+    els.nowbar.textContent = `♪ ${state.current.title}`;
+    els.nowbar.classList.remove('fade');
+    clearTimeout(nowTimer);
+    nowTimer = setTimeout(() => els.nowbar.classList.add('fade'), 6000);
+  }
+  function updateNextbar() {
+    const n = state.queue[0];
+    els.nextbar.textContent = n ? `ถัดไป: ${n.title}${state.queue.length > 1 ? `  (+${state.queue.length - 1})` : ''}` : '';
+  }
+  const fmtTime = s => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
+  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  const decode = s => new DOMParser().parseFromString(String(s ?? ''), 'text/html').documentElement.textContent;
+
+  // ---------- YouTube player ----------
+  let player = null, playerReady = false, pendingId = null;
+
+  window.onYouTubeIframeAPIReady = () => {
+    player = new YT.Player('player', {
+      width: '100%', height: '100%',
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0 },
+      events: {
+        onReady: () => {
+          playerReady = true;
+          player.setVolume(settings.volume);
+          if (pendingId) { player.loadVideoById(pendingId); pendingId = null; }
+        },
+        onStateChange: e => {
+          if (e.data === YT.PlayerState.ENDED) playNext();
+          else if (e.data === YT.PlayerState.PLAYING) els.paused.hidden = true;
+        },
+        onError: e => {
+          const why = (e.data === 101 || e.data === 150) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'เล่นคลิปนี้ไม่ได้';
+          osd(`⚠ ${why} — ข้ามไปเพลงถัดไป`, 3000);
+          setTimeout(playNext, 1200);
+        },
+      },
+    });
+  };
+
+  function loadVideo(id) {
+    if (playerReady) player.loadVideoById(id);
+    else pendingId = id;
+  }
+  const isPlaying = () => playerReady && player.getPlayerState() === YT.PlayerState.PLAYING;
+
+  // ---------- คิว / เล่นเพลง ----------
+  function enqueue(r, now = false) {
+    if (!r) return;
+    const item = { id: r.id, title: r.title, channel: r.channel || '', duration: r.duration || 0, thumb: r.thumb };
+    remember(item);
+    if (now) {
+      state.queue.unshift(item);
+      osd('▶ เล่นทันที: ' + item.title);
+      saveQueue(); playNext();
+    } else {
+      state.queue.push(item);
+      saveQueue();
+      osd(`✔ จองแล้ว (คิวที่ ${state.queue.length}): ${item.title}`);
+      if (!state.current) playNext();
+    }
+    renderQueue(); updateNextbar();
+  }
+
+  function playNext() {
+    const item = state.queue.shift();
+    saveQueue(); renderQueue(); updateNextbar();
+    els.paused.hidden = true;
+    if (!item) {
+      state.current = null;
+      if (playerReady) player.stopVideo();
+      els.nowbar.classList.add('fade');
+      els.idle.hidden = false;
+      return;
+    }
+    state.current = item;
+    els.idle.hidden = true;
+    loadVideo(item.id);
+    showNow();
+  }
+
+  function skip() {
+    if (!state.current && !state.queue.length) return osd('ไม่มีเพลงในคิว');
+    osd('⏭ เพลงถัดไป');
+    playNext();
+  }
+  function togglePause() {
+    if (!state.current) {
+      if (state.queue.length) return playNext();
+      return osd('ยังไม่มีเพลง — พิมพ์ชื่อเพลงเพื่อค้นหา');
+    }
+    if (!playerReady) return;
+    if (isPlaying()) { player.pauseVideo(); els.paused.hidden = false; }
+    else { player.playVideo(); els.paused.hidden = true; osd('▶ เล่นต่อ', 900); }
+  }
+  function seek(sec) {
+    if (!state.current || !playerReady) return;
+    const dur = player.getDuration() || 0;
+    const t = Math.max(0, Math.min(dur - 1, player.getCurrentTime() + sec));
+    player.seekTo(t, true);
+    osd(`${sec > 0 ? '⏩' : '⏪'} ${fmtTime(t) || '0:00'} / ${fmtTime(dur)}`, 900);
+  }
+  function changeVolume(delta) {
+    settings.volume = Math.max(0, Math.min(100, settings.volume + delta));
+    saveSettings();
+    if (playerReady) player.setVolume(settings.volume);
+    osd(`🔈 เสียง ${settings.volume}%`);
+  }
+  function removeLast() {
+    const r = state.queue.pop();
+    if (r) { saveQueue(); osd('🗑 ลบออกจากคิว: ' + r.title); renderQueue(); updateNextbar(); }
+    else osd('คิวว่าง');
+  }
+  function clearQueue() {
+    if (!state.queue.length) return osd('คิวว่าง');
+    state.queue = []; saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ล้างคิวทั้งหมดแล้ว');
+  }
+
+  if ('mediaSession' in navigator) {
+    navigator.mediaSession.setActionHandler('play', togglePause);
+    navigator.mediaSession.setActionHandler('pause', togglePause);
+    navigator.mediaSession.setActionHandler('nexttrack', skip);
+  }
+
+  function renderQueue() {
+    els.qcount.textContent = state.queue.length;
+    els.queue.innerHTML = state.queue.length
+      ? state.queue.map(i => `<li>${esc(i.title)}</li>`).join('')
+      : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
+  }
+
+  // ---------- ค้นหา ----------
+  const CACHE_KEY = 'karaoke.web.searchcache';
+  const searchCache = store.get(CACHE_KEY, {});
+  let searchTimer = null, autoHideTimer = null;
+
+  function openSearch(initial) {
+    els.search.hidden = false;
+    els.help.hidden = true;
+    els.q.value = initial || '';
+    els.q.focus();
+    renderSuffix(); renderQueue();
+    if (initial) onInput(); else { state.yt = []; searchLocal(''); }
+    resetAutoHide();
+  }
+  function closeSearch() {
+    els.search.hidden = true;
+    clearTimeout(searchTimer); searchTimer = null;
+    clearTimeout(autoHideTimer);
+    focusCatcher();
+  }
+  function resetAutoHide() {
+    clearTimeout(autoHideTimer);
+    autoHideTimer = setTimeout(() => { if (state.current && isPlaying()) closeSearch(); }, 20000);
+  }
+  function renderSuffix() {
+    els.suffixOpt.textContent = settings.suffix
+      ? '✅ เติมคำว่า "karaoke" ต่อท้ายคำค้นอัตโนมัติ (F2 ปิด)'
+      : '⬜ ค้นตามที่พิมพ์ตรง ๆ (F2 เปิดการเติม "karaoke")';
+  }
+
+  function onInput() {
+    resetAutoHide();
+    clearTimeout(searchTimer);
+    const q = els.q.value.trim();
+    state.yt = [];
+    searchLocal(q);
+    // ค้น YouTube เมื่อหยุดพิมพ์ 1.2 วินาที (ประหยัดโควตา) หรือกด Enter
+    if (q.length >= 2) searchTimer = setTimeout(() => searchYT(q), 1200);
+  }
+
+  function searchLocal(q) {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    state.local = state.history
+      .filter(s => words.every(w => `${s.title} ${s.channel}`.toLowerCase().includes(w)))
+      .slice(0, 15)
+      .map(s => ({ ...s, cached: true }));
+    mergeResults();
+  }
+
+  const isoDur = s => {
+    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || '');
+    return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
+  };
+
+  async function searchYT(rawQ) {
+    searchTimer = null;
+    if (!apiKey()) { openSettings(); return; }
+    let q = rawQ;
+    if (settings.suffix && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
+    const seq = ++state.searchSeq;
+
+    const hit = searchCache[q];
+    if (hit && Date.now() - hit.t < 24 * 3600e3) { state.yt = hit.rows; mergeResults(); return; }
+
+    els.searching.hidden = false;
+    try {
+      const p = new URLSearchParams({
+        part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '20', q, key: apiKey(),
+      });
+      const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + p).then(r => r.json());
+      if (r.error) throw new Error(apiError(r.error));
+      let rows = (r.items || []).filter(i => i.id && i.id.videoId).map(i => ({
+        id: i.id.videoId,
+        title: decode(i.snippet.title),
+        channel: decode(i.snippet.channelTitle),
+        thumb: (i.snippet.thumbnails.medium || i.snippet.thumbnails.default || {}).url || '',
+        duration: 0,
+      }));
+      // ดึงความยาวเพลง (ใช้โควตาแค่ 1 หน่วย)
+      if (rows.length) {
+        const d = await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({
+          part: 'contentDetails', id: rows.map(x => x.id).join(','), key: apiKey(),
+        })).then(r => r.json()).catch(() => ({}));
+        const dur = Object.fromEntries((d.items || []).map(v => [v.id, isoDur(v.contentDetails.duration)]));
+        rows = rows.map(x => ({ ...x, duration: dur[x.id] || 0 }));
+      }
+      searchCache[q] = { t: Date.now(), rows };
+      const keys = Object.keys(searchCache);
+      if (keys.length > 80) keys.sort((a, b) => searchCache[a].t - searchCache[b].t).slice(0, keys.length - 80).forEach(k => delete searchCache[k]);
+      store.set(CACHE_KEY, searchCache);
+      if (seq !== state.searchSeq) return;
+      state.yt = rows;
+      mergeResults();
+    } catch (e) {
+      if (seq === state.searchSeq) osd('⚠ ' + e.message, 4500);
+    } finally {
+      if (seq === state.searchSeq) els.searching.hidden = true;
+    }
+  }
+
+  function apiError(err) {
+    const reason = err.errors && err.errors[0] && err.errors[0].reason;
+    if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') return 'โควตาค้นหาวันนี้หมดแล้ว (รีเซ็ตเวลา 14:00 น. เวลาไทย) — ยังเล่นเพลงจากประวัติได้';
+    if (reason === 'keyInvalid' || err.code === 400) return 'API key ไม่ถูกต้อง — กด F3 เพื่อแก้ไข';
+    if (err.code === 403) return 'API key ใช้กับเว็บนี้ไม่ได้ (ตรวจการจำกัดโดเมน/เปิดใช้ YouTube Data API v3)';
+    return 'ค้นหาไม่สำเร็จ: ' + (err.message || err.code);
+  }
+
+  function mergeResults() {
+    const seen = new Set(state.local.map(r => r.id));
+    const prevId = state.results[state.sel]?.id;
+    state.results = [...state.local, ...state.yt.filter(r => !seen.has(r.id))];
+    const keep = state.results.findIndex(r => r.id === prevId);
+    state.sel = keep >= 0 && els.q.value.trim() ? keep : 0;
+    renderResults();
+  }
+
+  function renderResults() {
+    if (!state.results.length) {
+      const q = els.q.value.trim();
+      els.results.innerHTML = `<div class="empty">${!q ? (state.history.length ? '' : 'พิมพ์ชื่อเพลงหรือศิลปิน') : (searchTimer || !els.searching.hidden ? 'กำลังค้นหา… (กด Enter เพื่อค้นทันที)' : 'ไม่พบเพลง')}</div>`;
+      return;
+    }
+    els.results.innerHTML = state.results.map((r, i) => `
+      <li class="${i === state.sel ? 'sel' : ''}">
+        <img src="${esc(r.thumb)}" alt="" loading="lazy">
+        <div>
+          <div class="t">${esc(r.title)}</div>
+          <div class="m">${r.cached ? '<span class="badge">เคยร้อง</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}</div>
+        </div>
+      </li>`).join('');
+    els.results.children[state.sel]?.scrollIntoView({ block: 'nearest' });
+  }
+
+  function moveSel(d) {
+    if (!state.results.length) return;
+    state.sel = (state.sel + d + state.results.length) % state.results.length;
+    renderResults();
+  }
+
+  function onEnter(now) {
+    const q = els.q.value.trim();
+    // ยังไม่ได้ค้นจาก YouTube และยังไม่มีผลลัพธ์ → ค้นทันที
+    if (searchTimer && !state.results.length) { clearTimeout(searchTimer); searchYT(q); return; }
+    if (!state.results.length) { if (q) searchYT(q); return; }
+    enqueue(state.results[state.sel], now);
+    closeSearch();
+  }
+
+  els.q.addEventListener('input', onInput);
+
+  // ---------- ตั้งค่า API key ----------
+  function openSettings() {
+    els.settings.hidden = false;
+    els.search.hidden = true; els.help.hidden = true;
+    els.apiKey.value = settings.apiKey;
+    els.apiKey.focus();
+  }
+  function closeSettings() { els.settings.hidden = true; focusCatcher(); }
+
+  // ---------- ช่องรับพิมพ์ที่มองไม่เห็น ----------
+  const focusCatcher = () => {
+    if (els.search.hidden && els.settings.hidden) els.catcher.focus({ preventScroll: true });
+  };
+  els.catcher.addEventListener('input', () => {
+    const v = els.catcher.value; els.catcher.value = '';
+    if (v.trim() && els.search.hidden) openSearch(v);
+  });
+  els.catcher.addEventListener('blur', () => setTimeout(focusCatcher, 0));
+  window.addEventListener('focus', focusCatcher);
+  // ถ้าโฟกัสหลุดไปที่ iframe ของ YouTube ให้ดึงกลับ
+  window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') { document.activeElement.blur(); focusCatcher(); } }, 0));
+
+  // ---------- แป้นพิมพ์ ----------
+  document.addEventListener('keydown', e => {
+    if (e.isComposing) return;
+    document.body.classList.remove('mouse');
+    const k = e.key;
+
+    // หน้าตั้งค่า
+    if (!els.settings.hidden) {
+      if (k === 'Escape') { e.preventDefault(); closeSettings(); }
+      else if (k === 'Enter') {
+        e.preventDefault();
+        settings.apiKey = els.apiKey.value.trim(); saveSettings();
+        closeSettings(); osd(settings.apiKey ? '✔ บันทึก API key แล้ว' : 'ลบ API key แล้ว');
+      }
+      return;
+    }
+
+    if (k === 'F1') { e.preventDefault(); els.help.hidden = !els.help.hidden; if (!els.help.hidden) closeSearch(); return; }
+    if (k === 'F3') { e.preventDefault(); openSettings(); return; }
+    if (k === 'F11') return;
+    if (!els.help.hidden && k === 'Escape') { els.help.hidden = true; return; }
+
+    // ---- ตอนช่องค้นหาเปิดอยู่ ----
+    if (!els.search.hidden) {
+      resetAutoHide();
+      switch (k) {
+        case 'Escape': e.preventDefault(); closeSearch(); return;
+        case 'ArrowDown': e.preventDefault(); moveSel(1); return;
+        case 'ArrowUp': e.preventDefault(); moveSel(-1); return;
+        case 'PageDown': e.preventDefault(); moveSel(5); return;
+        case 'PageUp': e.preventDefault(); moveSel(-5); return;
+        case 'Enter': e.preventDefault(); onEnter(e.ctrlKey || e.metaKey || e.shiftKey); return;
+        case 'Tab': e.preventDefault(); return;
+        case 'F2': e.preventDefault(); settings.suffix = !settings.suffix; saveSettings(); renderSuffix(); if (els.q.value.trim()) searchYT(els.q.value.trim()); return;
+        case 'F4': e.preventDefault(); clearQueue(); return;
+      }
+      if (e.ctrlKey && k === 'ArrowRight') { e.preventDefault(); skip(); return; }
+      if (document.activeElement !== els.q) els.q.focus();
+      return;
+    }
+
+    // ---- ตอนดูวิดีโอ ----
+    if (e.ctrlKey && k === 'ArrowRight') { e.preventDefault(); skip(); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    switch (k) {
+      case ' ': e.preventDefault(); togglePause(); return;
+      case 'Tab': e.preventDefault(); osd('เวอร์ชันเว็บแยกช่องเสียงไม่ได้ — ใช้เวอร์ชันรันในเครื่องถ้าต้องการตัดเสียงร้อง', 2600); return;
+      case 'End': e.preventDefault(); skip(); return;
+      case 'Home': e.preventDefault(); if (state.current && playerReady) { player.seekTo(0, true); osd('⏮ เริ่มเพลงใหม่'); } return;
+      case 'ArrowLeft': e.preventDefault(); seek(-5); return;
+      case 'ArrowRight': e.preventDefault(); seek(5); return;
+      case 'ArrowUp': case '+': case '=': e.preventDefault(); changeVolume(10); return;
+      case 'ArrowDown': case '-': e.preventDefault(); changeVolume(-10); return;
+      case 'Enter': e.preventDefault(); openSearch(''); return;
+      case 'Delete': e.preventDefault(); removeLast(); return;
+      case 'F4': e.preventDefault(); clearQueue(); return;
+      case 'Escape': return;
+    }
+    if (k.length === 1) { e.preventDefault(); openSearch(k); }
+  });
+
+  document.addEventListener('mousemove', () => document.body.classList.add('mouse'));
+  els.results.addEventListener('click', e => {
+    const li = e.target.closest('li'); if (!li) return;
+    state.sel = [...els.results.children].indexOf(li);
+    onEnter(false);
+  });
+
+  // ---------- เริ่มต้น ----------
+  renderQueue(); updateNextbar(); focusCatcher();
+  if (!apiKey()) setTimeout(openSettings, 300);
+  else if (state.queue.length) osd(`มีเพลงค้างในคิว ${state.queue.length} เพลง — กด Space เพื่อเริ่ม`, 4000);
+})();
