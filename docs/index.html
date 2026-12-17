@@ -29,8 +29,19 @@
     <button id="tbKeyboard" class="tbtn" title="ค้นหา / เรียก-เก็บคีย์บอร์ด">⌨️</button>
     <button id="tbPlay" class="tbtn" title="เล่น / หยุด">⏯</button>
     <button id="tbNext" class="tbtn" title="เพลงถัดไป">⏭</button>
+    <button id="tbRemote" class="tbtn" title="แสดง QR รีโมต">📱</button>
   </div>
   <div id="tapHint" hidden>แตะที่วิดีโอเพื่อเริ่มเล่น ▶</div>
+
+  <!-- QR สำหรับใช้มือถือเป็นรีโมตจองเพลง -->
+  <div id="remoteBox" hidden>
+    <div id="qr"></div>
+    <div class="rb-text">
+      <div class="rb-title">📱 สแกนเพื่อจองเพลงจากมือถือ</div>
+      <div>รหัสห้อง <b id="roomCode">—</b></div>
+      <div id="remoteStatus" class="small"></div>
+    </div>
+  </div>
 
   <div id="search" hidden>
     <div class="panel">
@@ -71,6 +82,7 @@
         <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
         <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
         <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
+        <tr><td>F9</td><td>แสดง QR code ให้มือถือสแกนเป็นรีโมตจองเพลง</td></tr>
         <tr><td>F11</td><td>เต็มจอ</td></tr>
       </table>
       <p class="small">เวอร์ชันเว็บนี้เล่นผ่าน YouTube โดยตรง จึงแยกเสียงซ้าย/ขวาไม่ได้ ถ้าต้องการตัดเสียงร้อง ให้ใช้เวอร์ชันที่รันในเครื่อง</p>
@@ -89,6 +101,8 @@
     </div>
   </div>
 
+  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="https://www.youtube.com/iframe_api"></script>

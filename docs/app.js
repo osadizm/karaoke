@@ -78,7 +78,8 @@
         },
         onStateChange: e => {
           if (e.data === YT.PlayerState.ENDED) playNext();
-          else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); setNeedTap(false); }
+          else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); setNeedTap(false); broadcast(); }
+          else if (e.data === YT.PlayerState.PAUSED) broadcast();
         },
         // YouTube โหลดโมดูลคำบรรยายทีหลัง → ปิดอีกครั้งเมื่อมันโหลด
         onApiChange: hideCaptions,
@@ -145,12 +146,14 @@
       if (playerReady) player.stopVideo();
       els.nowbar.classList.add('fade');
       els.idle.hidden = false;
+      broadcast();
       return;
     }
     state.current = item;
     els.idle.hidden = true;
     loadVideo(item.id);
     showNow();
+    broadcast();
   }
 
   function skip() {
@@ -197,6 +200,7 @@
   }
 
   function renderQueue() {
+    broadcast();
     els.qcount.textContent = state.queue.length;
     els.queue.innerHTML = state.queue.length
       ? state.queue.map((i, n) => `<li>${esc(i.title)} <button class="rm" data-i="${n}" title="ลบออกจากคิว">✕</button></li>`).join('')
@@ -425,6 +429,7 @@
 
     if (k === 'F1') { e.preventDefault(); els.help.hidden = !els.help.hidden; if (!els.help.hidden) closeSearch(); return; }
     if (k === 'F3') { e.preventDefault(); openSettings(); return; }
+    if (k === 'F9') { e.preventDefault(); showRemoteFor(20000); return; }
     if (k === 'F11') return;
     if (!els.help.hidden && k === 'Escape') { els.help.hidden = true; return; }
 
@@ -497,6 +502,7 @@
   });
   $('#tbPlay').addEventListener('click', togglePause);
   $('#tbNext').addEventListener('click', skip);
+  $('#tbRemote').addEventListener('click', () => showRemoteFor(20000));
   $('#closeSearch').addEventListener('click', closeSearch);
   els.search.addEventListener('click', e => { if (e.target === els.search) closeSearch(); });
   $('#saveKey').addEventListener('click', () => {
@@ -515,8 +521,95 @@
   document.addEventListener('touchstart', () => { if (!document.body.classList.contains('touch')) document.body.classList.add('touch'); wake(); }, { passive: true });
   wake();
 
+  // ---------- รีโมตมือถือ (มือถือเชื่อมกับจอเล่นโดยตรงผ่าน WebRTC / PeerJS) ----------
+  const PEER_PREFIX = 'osk-karaoke-';
+  const remote = { peer: null, conns: new Set(), code: store.get('karaoke.web.room', null), tries: 0, online: false, showUntil: 0 };
+  const remoteBox = $('#remoteBox');
+
+  function remoteUrl() {
+    const base = location.href.replace(/[#?].*$/, '').replace(/index\.html$/, '');
+    return base.replace(/\/?$/, '/') + 'remote.html?room=' + remote.code;
+  }
+  function drawQr() {
+    $('#roomCode').textContent = remote.code || '—';
+    if (!remote.code || !window.qrcode) return;
+    try {
+      const qr = qrcode(0, 'M'); qr.addData(remoteUrl()); qr.make();
+      $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch (e) { console.warn(e); }
+  }
+  function remoteStatus() {
+    const n = remote.conns.size;
+    $('#remoteStatus').textContent = !remote.online ? '⏳ กำลังเชื่อมต่อระบบรีโมต…'
+      : n ? `✅ มีมือถือเชื่อมต่ออยู่ ${n} เครื่อง` : 'พร้อมให้มือถือเชื่อมต่อ';
+  }
+  function showRemoteFor(ms) { remote.showUntil = Date.now() + ms; updateRemoteBox(); }
+  function updateRemoteBox() {
+    // แสดงตอนหน้ารอ / ตอนเปิดช่องค้นหา / ตอนกด F9 หรือ 📱 — ระหว่างร้องจะซ่อนไม่ให้บังเนื้อเพลง
+    const show = !!window.Peer && !!remote.code &&
+      (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
+    remoteBox.hidden = !show;
+  }
+  setInterval(updateRemoteBox, 1000);
+
+  function startRemote() {
+    if (!window.Peer) { console.warn('PeerJS not loaded — remote disabled'); return; }
+    if (!remote.code) { remote.code = String(10000 + Math.floor(Math.random() * 90000)); store.set('karaoke.web.room', remote.code); }
+    drawQr(); remoteStatus(); updateRemoteBox();
+    const peer = new Peer(PEER_PREFIX + remote.code);
+    remote.peer = peer;
+    peer.on('open', () => { remote.online = true; remote.tries = 0; remoteStatus(); });
+    peer.on('disconnected', () => { remote.online = false; remoteStatus(); setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000); });
+    peer.on('error', err => {
+      if (err.type === 'unavailable-id') {
+        // รหัสเดิมยังค้างอยู่ (เช่น เพิ่งรีเฟรช) → รอแล้วลองใหม่ ถ้ายังไม่ได้ค่อยเปลี่ยนรหัส
+        peer.destroy();
+        if (++remote.tries > 4) { remote.code = null; store.set('karaoke.web.room', null); remote.tries = 0; }
+        setTimeout(startRemote, 3000);
+      } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
+        remote.online = false; remoteStatus();
+        setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 4000);
+      }
+    });
+    peer.on('connection', conn => {
+      conn.on('open', () => { remote.conns.add(conn); remoteStatus(); conn.send(stateMsg()); osd('📱 มือถือเชื่อมต่อแล้ว'); });
+      conn.on('data', d => handleRemote(d));
+      const gone = () => { remote.conns.delete(conn); remoteStatus(); };
+      conn.on('close', gone); conn.on('error', gone);
+    });
+  }
+
+  function stateMsg() {
+    const pick = i => i && { id: i.id, title: i.title, channel: i.channel || '', duration: i.duration || 0 };
+    let paused = false;
+    try { paused = playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING; } catch { /* ignore */ }
+    return { t: 'state', current: pick(state.current), queue: state.queue.map(pick), paused };
+  }
+  function broadcast() {
+    if (!remote.conns || !remote.conns.size) return;
+    const m = stateMsg();
+    for (const c of remote.conns) { try { c.send(m); } catch { /* ignore */ } }
+  }
+  function handleRemote(d) {
+    if (!d || typeof d !== 'object') return;
+    if (d.t === 'add' && d.song && /^[\w-]{11}$/.test(d.song.id)) {
+      const song = {
+        id: d.song.id, title: String(d.song.title || d.song.id).slice(0, 200),
+        channel: String(d.song.channel || '').slice(0, 100), duration: +d.song.duration || 0,
+        thumb: `https://i.ytimg.com/vi/${d.song.id}/mqdefault.jpg`,
+      };
+      enqueue(song, !!d.now);
+    } else if (d.t === 'remove') {
+      const i = state.queue.findIndex(q => q.id === d.id);
+      if (i >= 0) { const [r] = state.queue.splice(i, 1); saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
+    } else if (d.t === 'pause') togglePause();
+    else if (d.t === 'next') skip();
+    else if (d.t === 'sync') broadcast();
+  }
+
   // ---------- เริ่มต้น ----------
   renderQueue(); updateNextbar(); focusCatcher();
+  startRemote();
   if (!apiKey() && !searchUrl()) setTimeout(openSettings, 300);
   else if (state.queue.length) osd(`มีเพลงค้างในคิว ${state.queue.length} เพลง — กด Space เพื่อเริ่ม`, 4000);
 })();
