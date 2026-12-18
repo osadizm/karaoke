@@ -566,6 +566,7 @@
   // ---------- แป้นพิมพ์ ----------
   document.addEventListener('keydown', e => {
     if (e.isComposing) return;
+    if (fsFromGesture(e)) return;
     if (ncn.player) ncn.player.then(p => p.resume());
     document.body.classList.remove('mouse');
     const k = e.key;
@@ -646,6 +647,38 @@
     if (r) { saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
   });
 
+  // ---------- เต็มหน้าจอ ----------
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  // คำสั่งเต็มจอจากมือถือ: เบราว์เซอร์อาจไม่ยอมถ้าไม่มีคนกดที่จอเล่น → รอให้กดปุ่มใดก็ได้หนึ่งครั้ง
+  let fsArmed = false;
+  function remoteFullscreen() {
+    if (fsEl()) { toggleFullscreen(); return; }
+    const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!req) { osd('เบราว์เซอร์นี้ขยายเต็มจอเองไม่ได้ — ใช้ปุ่มเต็มจอของเบราว์เซอร์/ทีวีแทน', 3500); return; }
+    const arm = () => { if (fsEl()) return; fsArmed = true; osd('📺 กดปุ่ม OK บนรีโมตทีวี (หรือปุ่มใดก็ได้ / แตะจอ) หนึ่งครั้ง เพื่อขยายเต็มจอ', 12000); setTimeout(() => { fsArmed = false; }, 12000); };
+    try {
+      const r = req.call(d);
+      if (r && r.catch) r.catch(arm); else setTimeout(arm, 400);
+    } catch (e) { arm(); }
+  }
+  function fsFromGesture(e) {
+    if (!fsArmed) return false;
+    fsArmed = false; if (e) e.preventDefault();
+    els.osd.classList.remove('show');
+    toggleFullscreen();
+    return true;
+  }
+  document.addEventListener('pointerdown', e => { fsFromGesture(e); }, true);
+  function toggleFullscreen() {
+    const d = document.documentElement;
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      const r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+      if (r && r.catch) r.catch(() => {});
+    }
+  }
+
   // ---------- ปุ่มบนจอ (iPad / มือถือ) ----------
   // ไม่ให้ปุ่มแย่งโฟกัสจากช่องค้นหา (ไม่งั้นคีย์บอร์ดจะหุบเองก่อนกด)
   els.toolbar.addEventListener('pointerdown', e => e.preventDefault());
@@ -673,6 +706,13 @@
     ncnIdleBtn.addEventListener('click', () => connectNcn(false));
   }
   $('#tbRemote').addEventListener('click', () => showRemoteFor(20000));
+  const tbFull = $('#tbFull');
+  if (tbFull) {
+    tbFull.hidden = !fsOK;
+    tbFull.addEventListener('click', toggleFullscreen);
+    const sync = () => { tbFull.textContent = fsEl() ? '🗗' : '⛶'; };
+    document.addEventListener('fullscreenchange', sync); document.addEventListener('webkitfullscreenchange', sync);
+  }
   $('#closeSearch').addEventListener('click', closeSearch);
   els.search.addEventListener('click', e => { if (e.target === els.search) closeSearch(); });
   $('#saveKey').addEventListener('click', () => {
@@ -813,6 +853,7 @@
       return;
     }
     if (d.t === 'key') { ncnKey(d.d > 0 ? 1 : -1); return; }
+    if (d.t === 'fullscreen') { remoteFullscreen(); return; }
     if (d.t === 'melody') { ncnMelody(); return; }
     if (d.t === 'add' && d.song && /^[\w-]{11}$/.test(d.song.id)) {
       const song = {

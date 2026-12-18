@@ -16,7 +16,9 @@
       position: sticky; top: 0; z-index: 5; padding: 10px 14px 12px;
       background: linear-gradient(180deg, #1d0838, #12062690); backdrop-filter: blur(8px);
     }
-    #status { font-size: 13px; opacity: .85; margin-bottom: 8px; }
+    .top { display: flex; align-items: flex-start; gap: 8px; margin-bottom: 8px; }
+    #status { flex: 1; font-size: 13px; opacity: .85; }
+    #btnFull { height: 34px; padding: 0 10px; font-size: 14px; flex-shrink: 0; white-space: nowrap; }
     #status.ok { color: #81c784; opacity: 1; }
     #status.err { color: #ffb74d; opacity: 1; }
     form { display: flex; gap: 8px; }
@@ -89,7 +91,7 @@
 
   <div id="app" hidden>
     <header>
-      <div id="status">กำลังเชื่อมต่อ…</div>
+      <div class="top"><div id="status">กำลังเชื่อมต่อ…</div><button id="btnFull" type="button" title="สั่งจอเล่นให้เต็มจอ">📺 เต็มจอ</button></div>
       <form id="form">
         <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ค้นหาชื่อเพลง / ศิลปิน">
         <button class="go" type="submit">ค้นหา</button>

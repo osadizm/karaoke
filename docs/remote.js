@@ -275,5 +275,8 @@
       toast(now ? "▶ เล่นทันที: " + r.title : "✔ จองแล้ว (คิวที่ ".concat(last.queue.length + 1, ")"));
     }
   });
+  $("#btnFull").onclick = () => {
+    if (send({ t: "fullscreen" })) toast("📺 สั่งจอเล่นให้เต็มจอแล้ว");
+  };
   connect();
 })();

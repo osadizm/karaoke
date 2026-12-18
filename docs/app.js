@@ -674,6 +674,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }, 0));
   document.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
+    if (fsFromGesture(e)) return;
     if (ncn.player) ncn.player.then((p) => p.resume());
     document.body.classList.remove("mouse");
     const k = e.key;
@@ -870,6 +871,55 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       osd("🗑 ลบออกจากคิว: " + r.title);
     }
   });
+  const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
+  const fsOK = !!(document.fullscreenEnabled || document.webkitFullscreenEnabled);
+  let fsArmed = false;
+  function remoteFullscreen() {
+    if (fsEl()) {
+      toggleFullscreen();
+      return;
+    }
+    const d = document.documentElement, req = d.requestFullscreen || d.webkitRequestFullscreen;
+    if (!req) {
+      osd("เบราว์เซอร์นี้ขยายเต็มจอเองไม่ได้ — ใช้ปุ่มเต็มจอของเบราว์เซอร์/ทีวีแทน", 3500);
+      return;
+    }
+    const arm = () => {
+      if (fsEl()) return;
+      fsArmed = true;
+      osd("📺 กดปุ่ม OK บนรีโมตทีวี (หรือปุ่มใดก็ได้ / แตะจอ) หนึ่งครั้ง เพื่อขยายเต็มจอ", 12e3);
+      setTimeout(() => {
+        fsArmed = false;
+      }, 12e3);
+    };
+    try {
+      const r = req.call(d);
+      if (r && r.catch) r.catch(arm);
+      else setTimeout(arm, 400);
+    } catch (e) {
+      arm();
+    }
+  }
+  function fsFromGesture(e) {
+    if (!fsArmed) return false;
+    fsArmed = false;
+    if (e) e.preventDefault();
+    els.osd.classList.remove("show");
+    toggleFullscreen();
+    return true;
+  }
+  document.addEventListener("pointerdown", (e) => {
+    fsFromGesture(e);
+  }, true);
+  function toggleFullscreen() {
+    const d = document.documentElement;
+    if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+    else {
+      const r = (d.requestFullscreen || d.webkitRequestFullscreen).call(d);
+      if (r && r.catch) r.catch(() => {
+      });
+    }
+  }
   els.toolbar.addEventListener("pointerdown", (e) => e.preventDefault());
   $("#closeSearch").addEventListener("pointerdown", (e) => e.preventDefault());
   els.tbKeyboard.addEventListener("click", () => {
@@ -897,6 +947,16 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     ncnIdleBtn.addEventListener("click", () => connectNcn(false));
   }
   $("#tbRemote").addEventListener("click", () => showRemoteFor(2e4));
+  const tbFull = $("#tbFull");
+  if (tbFull) {
+    tbFull.hidden = !fsOK;
+    tbFull.addEventListener("click", toggleFullscreen);
+    const sync = () => {
+      tbFull.textContent = fsEl() ? "🗗" : "⛶";
+    };
+    document.addEventListener("fullscreenchange", sync);
+    document.addEventListener("webkitfullscreenchange", sync);
+  }
   $("#closeSearch").addEventListener("click", closeSearch);
   els.search.addEventListener("click", (e) => {
     if (e.target === els.search) closeSearch();
@@ -1112,6 +1172,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     if (d.t === "key") {
       ncnKey(d.d > 0 ? 1 : -1);
+      return;
+    }
+    if (d.t === "fullscreen") {
+      remoteFullscreen();
       return;
     }
     if (d.t === "melody") {
