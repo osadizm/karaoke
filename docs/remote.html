@@ -68,6 +68,18 @@
   </style>
 </head>
 <body>
+  <script>
+    // แสดง error บนจอ (ช่วยหาปัญหาบนทีวี/เบราว์เซอร์รุ่นเก่า) + ตัวช่วย import() ถ้าเบราว์เซอร์รองรับ
+    (function () {
+      window.addEventListener('error', function (e) {
+        var box = document.getElementById('jserr'); if (!box) return;
+        var f = (e.filename || '').split('/').pop();
+        box.style.display = 'block';
+        box.textContent += '⚠ ' + (e.message || 'error') + (f ? ' (' + f + ':' + e.lineno + ')' : '') + '\n';
+      });
+      try { window.__dynImport = new Function('p', 'return import(p)'); } catch (e) { /* เบราว์เซอร์เก่า */ }
+    })();
+  </script>
   <div id="join" hidden>
     <h2>📱 รีโมตคาราโอเกะ</h2>
     <p>ใส่รหัสห้องที่แสดงบนจอเล่น</p>
@@ -100,9 +112,10 @@
       <button id="btnNext" title="เพลงถัดไป">⏭</button>
     </div>
   </div>
+  <pre id="jserr" style="display:none;white-space:pre-wrap;color:#ffb74d;font-size:12px;padding:8px"></pre>
   <div id="toast"></div>
 
-  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="vendor/peerjs.js"></script>
   <script src="config.js"></script>
   <script src="remote.js"></script>
 </body>

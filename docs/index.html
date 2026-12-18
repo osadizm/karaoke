@@ -9,6 +9,18 @@
   <link rel="stylesheet" href="style.css">
 </head>
 <body>
+  <script>
+    // แสดง error บนจอ (ช่วยหาปัญหาบนทีวี/เบราว์เซอร์รุ่นเก่า) + ตัวช่วย import() ถ้าเบราว์เซอร์รองรับ
+    (function () {
+      window.addEventListener('error', function (e) {
+        var box = document.getElementById('jserr'); if (!box) return;
+        var f = (e.filename || '').split('/').pop();
+        box.style.display = 'block';
+        box.textContent += '⚠ ' + (e.message || 'error') + (f ? ' (' + f + ':' + e.lineno + ')' : '') + '\n';
+      });
+      try { window.__dynImport = new Function('p', 'return import(p)'); } catch (e) { /* เบราว์เซอร์เก่า */ }
+    })();
+  </script>
   <div id="player"></div>
 
   <!-- จอเนื้อร้องสำหรับเพลง Nick Karaoke (MIDI) -->
@@ -31,6 +43,8 @@
     <div class="logo">🎤 KARAOKE</div>
     <div class="hint">พิมพ์ชื่อเพลงได้เลย แล้วกด <b>Enter</b> เพื่อจองเพลง</div>
     <div class="hint small">กด <b>F1</b> ดูปุ่มลัดทั้งหมด · <b>F3</b> ตั้งค่า API key</div>
+    <pre id="jserr"></pre>
+    <button id="ncnIdleBtn" class="tbtn ncnidle" hidden>🎹 เชื่อมคลังเพลง Nick Karaoke ในเครื่อง (F8)</button>
   </div>
 
   <div id="nowbar" class="fade"></div>
@@ -100,7 +114,7 @@
         <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
         <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
         <tr><td>F9</td><td>แสดง QR code ให้มือถือสแกนเป็นรีโมตจองเพลง</td></tr>
-        <tr><td>F10</td><td>เชื่อม / อัปเดตคลังเพลง Nick Karaoke ในเครื่อง (Shift+F10 เปลี่ยนโฟลเดอร์)</td></tr>
+        <tr><td>F8 หรือ F10</td><td>เชื่อม / อัปเดตคลังเพลง Nick Karaoke ในเครื่อง (Shift+F8 เปลี่ยนโฟลเดอร์)</td></tr>
         <tr><td>Tab (เพลง Nick)</td><td>เปิด / ปิดทำนองนำ (เสียงเครื่องดนตรีที่เล่นทำนองร้อง)</td></tr>
         <tr><td>Shift + ↑ / ↓ (เพลง Nick)</td><td>ขึ้น / ลงคีย์ทีละครึ่งเสียง</td></tr>
         <tr><td>F11</td><td>เต็มจอ</td></tr>
@@ -121,8 +135,8 @@
     </div>
   </div>
 
-  <script src="https://cdn.jsdelivr.net/npm/peerjs@1.5.4/dist/peerjs.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+  <script src="vendor/peerjs.js"></script>
+  <script src="vendor/qrcode.js"></script>
   <script src="config.js"></script>
   <script src="app.js"></script>
   <script src="https://www.youtube.com/iframe_api"></script>

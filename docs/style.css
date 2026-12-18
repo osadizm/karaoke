@@ -10,30 +10,30 @@ body.mouse { cursor: default; }
 #catch { position: fixed; left: -200px; top: 0; width: 10px; opacity: 0; }
 
 #video {
-  position: fixed; inset: 0; width: 100vw; height: 100vh;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw; height: 100vh;
   object-fit: contain; background: #000;
 }
 
 /* ---------- หน้ารอ ---------- */
 #idle {
-  position: fixed; inset: 0; display: flex; flex-direction: column;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 14px;
   background: radial-gradient(circle at 30% 30%, #3b0a6b, #0a0320 60%), #000;
   animation: hue 14s linear infinite;
 }
 @keyframes hue { to { filter: hue-rotate(360deg); } }
 #idle .logo {
-  font-size: clamp(48px, 10vw, 140px); font-weight: 600; letter-spacing: 4px;
+  font-size: 10vw; font-size: clamp(48px, 10vw, 140px); font-weight: 600; letter-spacing: 4px;
   text-shadow: 0 0 24px #f0f, 0 0 60px #0ff;
 }
-.hint { font-size: clamp(18px, 2.4vw, 30px); opacity: .9; }
+.hint { font-size: 2.4vw; font-size: clamp(18px, 2.4vw, 30px); opacity: .9; }
 .hint.small, .small { font-size: 16px; opacity: .7; }
 .hint.warn { color: #ffb74d; font-size: 18px; text-align: center; max-width: 80vw; }
 b { color: #ffeb3b; font-weight: 600; }
 
 /* ---------- กำลังโหลด ---------- */
 #loading {
-  position: fixed; inset: 0; display: flex; flex-direction: column;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; flex-direction: column;
   align-items: center; justify-content: center; gap: 18px;
   background: rgba(0,0,0,.75); font-size: 26px; text-align: center; padding: 0 8vw;
 }
@@ -66,14 +66,14 @@ b { color: #ffeb3b; font-weight: 600; }
 #osd {
   position: fixed; left: 50%; top: 42%; transform: translate(-50%, -50%);
   background: rgba(0,0,0,.75); border: 2px solid rgba(255,255,255,.25);
-  padding: 16px 36px; border-radius: 16px; font-size: clamp(22px, 3vw, 40px);
+  padding: 16px 36px; border-radius: 16px; font-size: 3vw; font-size: clamp(22px, 3vw, 40px);
   opacity: 0; transition: opacity .3s; pointer-events: none; text-align: center; max-width: 90vw;
 }
 #osd.show { opacity: 1; }
 
 /* ---------- ช่องค้นหา ---------- */
 #search, #help {
-  position: fixed; inset: 0; display: flex; align-items: flex-start; justify-content: center;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: flex-start; justify-content: center;
   padding-top: 5vh; background: rgba(0,0,0,.35);
 }
 .panel {
@@ -85,7 +85,7 @@ b { color: #ffeb3b; font-weight: 600; }
 .search-row { display: flex; align-items: center; gap: 12px; }
 .search-row .icon { font-size: 30px; }
 #q {
-  flex: 1; font: inherit; font-size: clamp(24px, 3vw, 38px); color: #fff;
+  flex: 1; font: inherit; font-size: 3vw; font-size: clamp(24px, 3vw, 38px); color: #fff;
   background: rgba(255,255,255,.08); border: 2px solid #ff4fd8; border-radius: 12px;
   padding: 8px 16px; outline: none;
 }
@@ -121,11 +121,11 @@ b { color: #ffeb3b; font-weight: 600; }
 
 /* ---------- เฉพาะเวอร์ชัน GitHub Pages ---------- */
 #player, #player iframe {
-  position: fixed; inset: 0; width: 100vw !important; height: 100vh !important;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw !important; height: 100vh !important;
   border: 0; pointer-events: none; /* ให้แป้นพิมพ์อยู่กับหน้าเว็บเสมอ */
 }
 #settings {
-  position: fixed; inset: 0; display: flex; align-items: center; justify-content: center;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
   background: rgba(0,0,0,.6);
 }
 #settings .panel { width: min(760px, 94vw); }
@@ -206,22 +206,22 @@ body.touch #suffixOpt { cursor: pointer; padding: 6px 0; display: inline-block; 
 
 /* ---------- จอเนื้อร้อง Nick Karaoke ---------- */
 #ncnStage {
-  position: fixed; inset: 0; z-index: 5; overflow: hidden;
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 5; overflow: hidden;
   background: radial-gradient(ellipse at 20% 20%, #123a8a 0%, #071a45 45%, #020818 100%);
 }
 #ncnStage::before {
-  content: ''; position: absolute; inset: -20%;
+  content: ''; position: absolute; top: -20%; right: -20%; bottom: -20%; left: -20%;
   background: radial-gradient(circle at 70% 30%, rgba(255,79,216,.25), transparent 40%),
               radial-gradient(circle at 30% 80%, rgba(79,216,255,.18), transparent 45%);
   animation: drift 18s ease-in-out infinite alternate;
 }
 @keyframes drift { to { transform: translate(6%, -4%) rotate(8deg); } }
 #ncnHead { position: absolute; left: 5vw; top: 9vh; right: 5vw; }
-#ncnTitle { font-size: clamp(32px, 5vw, 72px); font-weight: 600; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
-#ncnArtist { font-size: clamp(20px, 2.6vw, 36px); opacity: .85; margin-top: 4px; }
-#ncnStatus { font-size: clamp(15px, 1.6vw, 22px); color: #ffeb3b; margin-top: 12px; opacity: .9; }
+#ncnTitle { font-size: 5vw; font-size: clamp(32px, 5vw, 72px); font-weight: 600; text-shadow: 0 4px 20px rgba(0,0,0,.6); }
+#ncnArtist { font-size: 2.6vw; font-size: clamp(20px, 2.6vw, 36px); opacity: .85; margin-top: 4px; }
+#ncnStatus { font-size: 1.6vw; font-size: clamp(15px, 1.6vw, 22px); color: #ffeb3b; margin-top: 12px; opacity: .9; }
 #ncnLyrics { position: absolute; left: 0; right: 0; bottom: 9vh; padding: 0 5vw; }
-#ncnLyrics .ln { min-height: 1.45em; font-size: clamp(30px, 5.2vw, 84px); font-weight: 600; line-height: 1.45; }
+#ncnLyrics .ln { min-height: 1.45em; font-size: 5.2vw; font-size: clamp(30px, 5.2vw, 84px); font-weight: 600; line-height: 1.45; }
 #ncnLyrics .l0, #ncnLyrics .l1 { text-align: center; }
 #ncnLyrics .l1 { margin-top: .25em; }
 #ncnLyrics .wrap { position: relative; display: inline-block; white-space: nowrap; max-width: 100%; }
@@ -250,3 +250,10 @@ body.ncn #pausedBadge { z-index: 20; }
 #osd { z-index: 40; }
 
 .ncnidle { font-size: 18px; height: auto; padding: 10px 20px; margin-top: 18px; }
+
+#jserr { display: none; color: #ffb74d; font-size: 15px; white-space: pre-wrap; max-width: 90vw; text-align: left; background: rgba(0,0,0,.5); padding: 8px 12px; border-radius: 8px; }
+
+/* ทีวี: QR ใหญ่ขึ้น สแกนจากระยะไกลได้ */
+body.tv #qr svg, body.tv #qr img { width: 240px; height: 240px; }
+body.tv #remoteBox { font-size: 22px; }
+body.tv #roomCode { font-size: 34px; }

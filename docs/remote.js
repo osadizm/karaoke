@@ -1,176 +1,207 @@
-// รีโมตคาราโอเกะ (มือถือ) — ค้นหา/จองเพลง แล้วส่งไปที่จอเล่นผ่าน WebRTC (PeerJS)
+// สร้างอัตโนมัติจาก src/remote.js (node build.mjs) — แก้ที่ src/ แทน
 (() => {
-  'use strict';
-  const $ = s => document.querySelector(s);
+  "use strict";
+  const $ = (s) => document.querySelector(s);
   const CFG = window.KARAOKE_CONFIG || {};
-  const PEER_PREFIX = 'osk-karaoke-';
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const fmtTime = s => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
-  const decode = s => new DOMParser().parseFromString(String(s ?? ''), 'text/html').documentElement.textContent;
+  const PEER_PREFIX = "osk-karaoke-";
+  const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const fmtTime = (s) => s ? "".concat(Math.floor(s / 60), ":").concat(("0" + Math.floor(s % 60)).slice(-2)) : "";
+  const decode = (s) => new DOMParser().parseFromString(String(s != null ? s : ""), "text/html").documentElement.textContent;
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+    get(k, d) {
+      try {
+        const v = localStorage.getItem(k);
+        return v == null ? d : JSON.parse(v);
+      } catch (e) {
+        return d;
+      }
+    },
+    set(k, v) {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+      }
+    }
   };
-
   let toastTimer;
   function toast(t, ms = 1800) {
-    const el = $('#toast'); el.textContent = t; el.classList.add('show');
-    clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+    const el = $("#toast");
+    el.textContent = t;
+    el.classList.add("show");
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove("show"), ms);
   }
-  function status(t, cls) { const el = $('#status'); el.textContent = t; el.className = cls || ''; }
-
-  // ---------- เข้าห้อง ----------
-  let room = (new URLSearchParams(location.search).get('room') || '').replace(/\D/g, '');
+  function status(t, cls) {
+    const el = $("#status");
+    el.textContent = t;
+    el.className = cls || "";
+  }
+  let room = (new URLSearchParams(location.search).get("room") || "").replace(/\D/g, "");
   if (!room) {
-    $('#join').hidden = false;
+    $("#join").hidden = false;
     const go = () => {
-      const v = $('#roomInput').value.replace(/\D/g, '');
-      if (v.length < 4) return toast('ใส่รหัสห้องให้ครบ');
-      location.search = '?room=' + v;
+      const v = $("#roomInput").value.replace(/\D/g, "");
+      if (v.length < 4) return toast("ใส่รหัสห้องให้ครบ");
+      location.search = "?room=" + v;
     };
-    $('#joinBtn').onclick = go;
-    $('#roomInput').addEventListener('keydown', e => { if (e.key === 'Enter') go(); });
+    $("#joinBtn").onclick = go;
+    $("#roomInput").addEventListener("keydown", (e) => {
+      if (e.key === "Enter") go();
+    });
     return;
   }
-  $('#app').hidden = false;
-
-  // ---------- เชื่อมต่อจอเล่น ----------
+  $("#app").hidden = false;
   let peer = null, conn = null, retryTimer = null, last = { current: null, queue: [], paused: false };
-
   function connect() {
     clearTimeout(retryTimer);
     if (conn && conn.open) return;
-    status('⏳ กำลังเชื่อมต่อจอเล่น ห้อง ' + room + '…');
+    status("⏳ กำลังเชื่อมต่อจอเล่น ห้อง " + room + "…");
     if (!peer || peer.destroyed) {
       peer = new Peer();
-      peer.on('open', openConn);
-      peer.on('disconnected', () => { try { peer.reconnect(); } catch { /* ignore */ } });
-      peer.on('error', e => {
-        status(e.type === 'peer-unavailable'
-          ? '⚠ ไม่พบจอเล่นห้อง ' + room + ' — เปิดหน้าเว็บที่จอเล่นไว้หรือยัง? (จะลองใหม่อัตโนมัติ)'
-          : '⚠ เชื่อมต่อไม่ได้ (' + e.type + ') — กำลังลองใหม่', 'err');
+      peer.on("open", openConn);
+      peer.on("disconnected", () => {
+        try {
+          peer.reconnect();
+        } catch (e) {
+        }
+      });
+      peer.on("error", (e) => {
+        status(e.type === "peer-unavailable" ? "⚠ ไม่พบจอเล่นห้อง " + room + " — เปิดหน้าเว็บที่จอเล่นไว้หรือยัง? (จะลองใหม่อัตโนมัติ)" : "⚠ เชื่อมต่อไม่ได้ (" + e.type + ") — กำลังลองใหม่", "err");
         retry();
       });
     } else if (peer.open) openConn();
   }
   function openConn() {
     conn = peer.connect(PEER_PREFIX + room, { reliable: true });
-    conn.on('open', () => { status('✅ เชื่อมต่อจอเล่นแล้ว · ห้อง ' + room, 'ok'); conn.send({ t: 'sync' }); });
-    conn.on('data', onState);
-    conn.on('close', () => { status('⚠ ขาดการเชื่อมต่อ — กำลังต่อใหม่…', 'err'); retry(); });
-    conn.on('error', retry);
+    conn.on("open", () => {
+      status("✅ เชื่อมต่อจอเล่นแล้ว · ห้อง " + room, "ok");
+      conn.send({ t: "sync" });
+    });
+    conn.on("data", onState);
+    conn.on("close", () => {
+      status("⚠ ขาดการเชื่อมต่อ — กำลังต่อใหม่…", "err");
+      retry();
+    });
+    conn.on("error", retry);
   }
-  function retry() { clearTimeout(retryTimer); retryTimer = setTimeout(connect, 3000); }
-  document.addEventListener('visibilitychange', () => { if (!document.hidden && !(conn && conn.open)) connect(); });
-
-  function send(m) {
-    if (conn && conn.open) { conn.send(m); return true; }
-    toast('ยังไม่ได้เชื่อมต่อจอเล่น'); connect(); return false;
+  function retry() {
+    clearTimeout(retryTimer);
+    retryTimer = setTimeout(connect, 3e3);
   }
-
-  // ---------- แสดงคิวจากจอเล่น ----------
-  function onState(d) {
-    if (d && d.t === 'ncnResults') return onNick(d);
-    if (!d || d.t !== 'state') return;
-    last = d;
-    $('#nowTitle').textContent = d.current ? d.current.title : '— ยังไม่มีเพลง —';
-    const isN = d.current && d.current.src === 'ncn';
-    document.querySelectorAll('.nc').forEach(b => { b.hidden = !isN; });
-    $('#nowSub').textContent = isN ? d.ncnStatus || '' : '';
-    $('#btnPlay').textContent = d.current && !d.paused ? '⏸' : '▶️';
-    $('#qcount').textContent = d.queue.length;
-    $('#queue').innerHTML = d.queue.length
-      ? d.queue.map((s, i) => `
-        <li>
-          <div class="num">${i + 1}</div>
-          ${s.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(s.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt="" loading="lazy">`}
-          <div class="info"><div class="t">${esc(s.title)}</div><div class="m">${s.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(s.duration))}</div></div>
-          <button class="rm" data-id="${esc(s.id)}">✕</button>
-        </li>`).join('')
-      : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
-  }
-  $('#queue').addEventListener('click', e => {
-    const b = e.target.closest('.rm'); if (!b) return;
-    if (send({ t: 'remove', id: b.dataset.id })) toast('ลบออกจากคิวแล้ว');
+  document.addEventListener("visibilitychange", () => {
+    if (!document.hidden && !(conn && conn.open)) connect();
   });
-  $('#btnPlay').onclick = () => send({ t: 'pause' });
-  $('#btnMelody').onclick = () => send({ t: 'melody' });
-  $('#btnKeyUp').onclick = () => send({ t: 'key', d: 1 });
-  $('#btnKeyDown').onclick = () => send({ t: 'key', d: -1 });
-  $('#btnNext').onclick = () => { if (send({ t: 'next' })) toast('⏭ เพลงถัดไป'); };
-
-  // ---------- ค้นหา (ใช้ตัวกลาง Worker เดียวกับจอเล่น, สำรองด้วย API key) ----------
-  const settings = store.get('karaoke.web.settings', {});
-  const apiKey = settings.apiKey || CFG.apiKey || '';
-  const searchUrl = (CFG.searchUrl || '').replace(/\/+$/, '');
-  $('#suffix').checked = store.get('karaoke.remote.suffix', true);
-  $('#suffix').onchange = () => store.set('karaoke.remote.suffix', $('#suffix').checked);
+  function send(m) {
+    if (conn && conn.open) {
+      conn.send(m);
+      return true;
+    }
+    toast("ยังไม่ได้เชื่อมต่อจอเล่น");
+    connect();
+    return false;
+  }
+  function onState(d) {
+    if (d && d.t === "ncnResults") return onNick(d);
+    if (!d || d.t !== "state") return;
+    last = d;
+    $("#nowTitle").textContent = d.current ? d.current.title : "— ยังไม่มีเพลง —";
+    const isN = d.current && d.current.src === "ncn";
+    document.querySelectorAll(".nc").forEach((b) => {
+      b.hidden = !isN;
+    });
+    $("#nowSub").textContent = isN ? d.ncnStatus || "" : "";
+    $("#btnPlay").textContent = d.current && !d.paused ? "⏸" : "▶️";
+    $("#qcount").textContent = d.queue.length;
+    $("#queue").innerHTML = d.queue.length ? d.queue.map((s, i) => '\n        <li>\n          <div class="num">'.concat(i + 1, "</div>\n          ").concat(s.src === "ncn" ? '<div class="nthumb">🎹<small>'.concat(esc(s.key || ""), "</small></div>") : '<img src="https://i.ytimg.com/vi/'.concat(esc(s.id), '/mqdefault.jpg" alt="" loading="lazy">'), '\n          <div class="info"><div class="t">').concat(esc(s.title), '</div><div class="m">').concat(s.src === "ncn" ? '<span class="nb">Nick</span>' : "").concat(esc(fmtTime(s.duration)), '</div></div>\n          <button class="rm" data-id="').concat(esc(s.id), '">✕</button>\n        </li>')).join("") : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
+  }
+  $("#queue").addEventListener("click", (e) => {
+    const b = e.target.closest(".rm");
+    if (!b) return;
+    if (send({ t: "remove", id: b.dataset.id })) toast("ลบออกจากคิวแล้ว");
+  });
+  $("#btnPlay").onclick = () => send({ t: "pause" });
+  $("#btnMelody").onclick = () => send({ t: "melody" });
+  $("#btnKeyUp").onclick = () => send({ t: "key", d: 1 });
+  $("#btnKeyDown").onclick = () => send({ t: "key", d: -1 });
+  $("#btnNext").onclick = () => {
+    if (send({ t: "next" })) toast("⏭ เพลงถัดไป");
+  };
+  const settings = store.get("karaoke.web.settings", {});
+  const apiKey = settings.apiKey || CFG.apiKey || "";
+  const searchUrl = (CFG.searchUrl || "").replace(/\/+$/, "");
+  $("#suffix").checked = store.get("karaoke.remote.suffix", true);
+  $("#suffix").onchange = () => store.set("karaoke.remote.suffix", $("#suffix").checked);
   let results = [];
-
-  // ค้นเพลง Nick Karaoke ในเครื่องที่เป็นจอเล่น (ถามผ่านการเชื่อมต่อ)
-  let ridSeq = 0; const pending = new Map();
+  let ridSeq = 0;
+  const pending = /* @__PURE__ */ new Map();
   function searchNick(q) {
     if (!(conn && conn.open) || !last.nick) return Promise.resolve([]);
     const rid = ++ridSeq;
-    return new Promise(res => {
+    return new Promise((res) => {
       pending.set(rid, res);
-      conn.send({ t: 'ncnSearch', q, rid });
-      setTimeout(() => { if (pending.has(rid)) { pending.delete(rid); res([]); } }, 4000);
+      conn.send({ t: "ncnSearch", q, rid });
+      setTimeout(() => {
+        if (pending.has(rid)) {
+          pending.delete(rid);
+          res([]);
+        }
+      }, 4e3);
     });
   }
-  function onNick(d) { const r = pending.get(d.rid); if (r) { pending.delete(d.rid); r(d.results || []); } }
-
-  $('#form').addEventListener('submit', async e => {
+  function onNick(d) {
+    const r = pending.get(d.rid);
+    if (r) {
+      pending.delete(d.rid);
+      r(d.results || []);
+    }
+  }
+  $("#form").addEventListener("submit", async (e) => {
     e.preventDefault();
-    let q = $('#q').value.trim();
+    let q = $("#q").value.trim();
     if (!q) return;
     const nickP = searchNick(q);
-    $('#q').blur();                 // เก็บคีย์บอร์ด
-    if ($('#suffix').checked && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
-    $('#resultsTitle').hidden = false;
-    $('#results').innerHTML = '<div class="empty">กำลังค้นหา…</div>';
-    const [nick, yt] = await Promise.all([nickP, search(q).then(r => ({ r }), err => ({ err }))]);
+    $("#q").blur();
+    if ($("#suffix").checked && !/karaoke|คาราโอเกะ/i.test(q)) q += " karaoke";
+    $("#resultsTitle").hidden = false;
+    $("#results").innerHTML = '<div class="empty">กำลังค้นหา…</div>';
+    const [nick, yt] = await Promise.all([nickP, search(q).then((r) => ({ r }), (err) => ({ err }))]);
     results = nick.concat(yt.r || []);
     if (results.length || !yt.err) renderResults();
-    else $('#results').innerHTML = `<div class="empty">⚠ ${esc(yt.err.message)}</div>`;
+    else $("#results").innerHTML = '<div class="empty">⚠ '.concat(esc(yt.err.message), "</div>");
   });
-
   async function search(q) {
     if (searchUrl) {
       try {
-        const r = await fetch(searchUrl + '/?q=' + encodeURIComponent(q)).then(r => r.json());
-        if (r.error) throw new Error(r.error);
-        return r.results || [];
-      } catch (e) { if (!apiKey) throw new Error('ค้นหาไม่สำเร็จ: ' + e.message); }
+        const r2 = await fetch(searchUrl + "/?q=" + encodeURIComponent(q)).then((r3) => r3.json());
+        if (r2.error) throw new Error(r2.error);
+        return r2.results || [];
+      } catch (e) {
+        if (!apiKey) throw new Error("ค้นหาไม่สำเร็จ: " + e.message);
+      }
     }
-    if (!apiKey) throw new Error('ยังไม่ได้ตั้งค่าการค้นหา (searchUrl / API key) ใน config.js');
-    const p = new URLSearchParams({ part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '20', q, key: apiKey });
-    const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + p).then(r => r.json());
-    if (r.error) throw new Error(r.error.message || 'ค้นหาไม่สำเร็จ');
-    return (r.items || []).filter(i => i.id && i.id.videoId).map(i => ({
-      id: i.id.videoId, title: decode(i.snippet.title), channel: decode(i.snippet.channelTitle), duration: 0,
+    if (!apiKey) throw new Error("ยังไม่ได้ตั้งค่าการค้นหา (searchUrl / API key) ใน config.js");
+    const p = new URLSearchParams({ part: "snippet", type: "video", videoEmbeddable: "true", maxResults: "20", q, key: apiKey });
+    const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + p).then((r2) => r2.json());
+    if (r.error) throw new Error(r.error.message || "ค้นหาไม่สำเร็จ");
+    return (r.items || []).filter((i) => i.id && i.id.videoId).map((i) => ({
+      id: i.id.videoId,
+      title: decode(i.snippet.title),
+      channel: decode(i.snippet.channelTitle),
+      duration: 0
     }));
   }
-
   function renderResults() {
-    $('#results').innerHTML = results.length ? results.map((r, i) => `
-      <li>
-        ${r.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(r.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(r.id)}/mqdefault.jpg" alt="" loading="lazy">`}
-        <div class="info"><div class="t">${esc(r.title)}</div><div class="m">${r.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}</div></div>
-        <div class="acts">
-          <button class="add" data-i="${i}">+ จอง</button>
-          <button class="now" data-i="${i}">▶ เลย</button>
-        </div>
-      </li>`).join('') : '<div class="empty">ไม่พบเพลง</div>';
+    $("#results").innerHTML = results.length ? results.map((r, i) => "\n      <li>\n        ".concat(r.src === "ncn" ? '<div class="nthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="https://i.ytimg.com/vi/'.concat(esc(r.id), '/mqdefault.jpg" alt="" loading="lazy">'), '\n        <div class="info"><div class="t">').concat(esc(r.title), '</div><div class="m">').concat(r.src === "ncn" ? '<span class="nb">Nick</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "", '</div></div>\n        <div class="acts">\n          <button class="add" data-i="').concat(i, '">+ จอง</button>\n          <button class="now" data-i="').concat(i, '">▶ เลย</button>\n        </div>\n      </li>')).join("") : '<div class="empty">ไม่พบเพลง</div>';
   }
-  $('#results').addEventListener('click', e => {
-    const b = e.target.closest('button'); if (!b) return;
-    const r = results[+b.dataset.i]; if (!r) return;
-    const now = b.classList.contains('now');
-    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src }, now })) {
-      toast(now ? '▶ เล่นทันที: ' + r.title : `✔ จองแล้ว (คิวที่ ${last.queue.length + 1})`);
+  $("#results").addEventListener("click", (e) => {
+    const b = e.target.closest("button");
+    if (!b) return;
+    const r = results[+b.dataset.i];
+    if (!r) return;
+    const now = b.classList.contains("now");
+    if (send({ t: "add", song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src }, now })) {
+      toast(now ? "▶ เล่นทันที: " + r.title : "✔ จองแล้ว (คิวที่ ".concat(last.queue.length + 1, ")"));
     }
   });
-
   connect();
 })();

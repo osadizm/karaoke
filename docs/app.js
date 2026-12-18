@@ -1,111 +1,167 @@
-// Karaoke Web — เวอร์ชัน GitHub Pages (เล่นผ่าน YouTube โดยตรง, ใช้แป้นพิมพ์ล้วน)
+// สร้างอัตโนมัติจาก src/app.js (node build.mjs) — แก้ที่ src/ แทน
+var __defProp = Object.defineProperty;
+var __defProps = Object.defineProperties;
+var __getOwnPropDescs = Object.getOwnPropertyDescriptors;
+var __getOwnPropSymbols = Object.getOwnPropertySymbols;
+var __hasOwnProp = Object.prototype.hasOwnProperty;
+var __propIsEnum = Object.prototype.propertyIsEnumerable;
+var __defNormalProp = (obj, key, value) => key in obj ? __defProp(obj, key, { enumerable: true, configurable: true, writable: true, value }) : obj[key] = value;
+var __spreadValues = (a, b) => {
+  for (var prop in b || (b = {}))
+    if (__hasOwnProp.call(b, prop))
+      __defNormalProp(a, prop, b[prop]);
+  if (__getOwnPropSymbols)
+    for (var prop of __getOwnPropSymbols(b)) {
+      if (__propIsEnum.call(b, prop))
+        __defNormalProp(a, prop, b[prop]);
+    }
+  return a;
+};
+var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 (() => {
-  'use strict';
-  const $ = s => document.querySelector(s);
+  "use strict";
+  const dynImport = (p) => window.__dynImport ? window.__dynImport(p) : Promise.reject(new Error("เบราว์เซอร์นี้ไม่รองรับ"));
+  const isTV = /Tizen|SMART-TV|SmartTV|Web0S|NetCast|HbbTV|BRAVIA|AFT|CrKey/i.test(navigator.userAgent);
+  const $ = (s) => document.querySelector(s);
   const els = {
-    idle: $('#idle'), nowbar: $('#nowbar'), nextbar: $('#nextbar'), paused: $('#pausedBadge'), osd: $('#osd'),
-    search: $('#search'), q: $('#q'), searching: $('#searching'), results: $('#results'),
-    queue: $('#queue'), qcount: $('#qcount'), suffixOpt: $('#suffixOpt'), help: $('#help'),
-    settings: $('#settings'), apiKey: $('#apiKey'), catcher: $('#catch'),
-    toolbar: $('#toolbar'), tbKeyboard: $('#tbKeyboard'), tapHint: $('#tapHint'),
+    idle: $("#idle"),
+    nowbar: $("#nowbar"),
+    nextbar: $("#nextbar"),
+    paused: $("#pausedBadge"),
+    osd: $("#osd"),
+    search: $("#search"),
+    q: $("#q"),
+    searching: $("#searching"),
+    results: $("#results"),
+    queue: $("#queue"),
+    qcount: $("#qcount"),
+    suffixOpt: $("#suffixOpt"),
+    help: $("#help"),
+    settings: $("#settings"),
+    apiKey: $("#apiKey"),
+    catcher: $("#catch"),
+    toolbar: $("#toolbar"),
+    tbKeyboard: $("#tbKeyboard"),
+    tapHint: $("#tapHint")
   };
-  // อุปกรณ์จอสัมผัส (iPad / มือถือ) → แสดงปุ่มบนจอ
-  const isTouch = navigator.maxTouchPoints > 0 || 'ontouchstart' in window;
-  if (isTouch) document.body.classList.add('touch');
+  const isTouch = isTV || navigator.maxTouchPoints > 0 || "ontouchstart" in window;
+  if (isTouch) document.body.classList.add("touch");
+  if (isTV) document.body.classList.add("tv");
   if (isTouch) {
-    const h = document.querySelector('#idle .hint');
-    if (h) h.innerHTML = 'แตะปุ่ม <b>⌨️</b> ทางขวาเพื่อค้นหาเพลง แล้วแตะชื่อเพลงเพื่อจอง';
+    const h = document.querySelector("#idle .hint");
+    if (h) h.innerHTML = "แตะปุ่ม <b>⌨️</b> ทางขวาเพื่อค้นหาเพลง แล้วแตะชื่อเพลงเพื่อจอง";
   }
-
-  // ---------- เก็บค่า ----------
   const store = {
-    get(k, d) { try { const v = localStorage.getItem(k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-    set(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* ignore */ } },
+    get(k, d) {
+      try {
+        const v = localStorage.getItem(k);
+        return v == null ? d : JSON.parse(v);
+      } catch (e) {
+        return d;
+      }
+    },
+    set(k, v) {
+      try {
+        localStorage.setItem(k, JSON.stringify(v));
+      } catch (e) {
+      }
+    }
   };
-  const settings = Object.assign({ suffix: true, volume: 80, apiKey: '' }, store.get('karaoke.web.settings', {}));
-  const saveSettings = () => store.set('karaoke.web.settings', settings);
+  const settings = Object.assign({ suffix: true, volume: 80, apiKey: "" }, store.get("karaoke.web.settings", {}));
+  const saveSettings = () => store.set("karaoke.web.settings", settings);
   const CFG = window.KARAOKE_CONFIG || {};
-  const apiKey = () => settings.apiKey || CFG.apiKey || '';
-  const searchUrl = () => (CFG.searchUrl || '').replace(/\/+$/, '');
-
+  const apiKey = () => settings.apiKey || CFG.apiKey || "";
+  const searchUrl = () => (CFG.searchUrl || "").replace(/\/+$/, "");
   const state = {
-    queue: store.get('karaoke.web.queue', []),
-    history: store.get('karaoke.web.history', []),   // เพลงที่เคยจอง — ค้นได้ทันทีโดยไม่เสียโควตา
-    current: null, local: [], yt: [], results: [], sel: 0, searchSeq: 0, lastSearched: '',
+    queue: store.get("karaoke.web.queue", []),
+    history: store.get("karaoke.web.history", []),
+    // เพลงที่เคยจอง — ค้นได้ทันทีโดยไม่เสียโควตา
+    current: null,
+    local: [],
+    yt: [],
+    results: [],
+    sel: 0,
+    searchSeq: 0,
+    lastSearched: ""
   };
-  const saveQueue = () => store.set('karaoke.web.queue', state.queue);
-
+  const saveQueue = () => store.set("karaoke.web.queue", state.queue);
   function remember(item) {
-    state.history = [item, ...state.history.filter(h => h.id !== item.id)].slice(0, 500);
-    store.set('karaoke.web.history', state.history);
+    state.history = [item, ...state.history.filter((h) => h.id !== item.id)].slice(0, 500);
+    store.set("karaoke.web.history", state.history);
   }
-
-  // ---------- OSD / แถบสถานะ ----------
   let osdTimer, nowTimer;
   function osd(text, ms = 1600) {
     els.osd.textContent = text;
-    els.osd.classList.add('show');
+    els.osd.classList.add("show");
     clearTimeout(osdTimer);
-    osdTimer = setTimeout(() => els.osd.classList.remove('show'), ms);
+    osdTimer = setTimeout(() => els.osd.classList.remove("show"), ms);
   }
   function showNow() {
     if (!state.current) return;
-    els.nowbar.textContent = `♪ ${state.current.title}`;
-    els.nowbar.classList.remove('fade');
+    els.nowbar.textContent = "♪ ".concat(state.current.title);
+    els.nowbar.classList.remove("fade");
     clearTimeout(nowTimer);
-    nowTimer = setTimeout(() => els.nowbar.classList.add('fade'), 6000);
+    nowTimer = setTimeout(() => els.nowbar.classList.add("fade"), 6e3);
   }
   function updateNextbar() {
     const n = state.queue[0];
-    els.nextbar.textContent = n ? `ถัดไป: ${n.title}${state.queue.length > 1 ? `  (+${state.queue.length - 1})` : ''}` : '';
+    els.nextbar.textContent = n ? "ถัดไป: ".concat(n.title).concat(state.queue.length > 1 ? "  (+".concat(state.queue.length - 1, ")") : "") : "";
   }
-  const fmtTime = s => (s ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '');
-  const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const decode = s => new DOMParser().parseFromString(String(s ?? ''), 'text/html').documentElement.textContent;
-
-  // ---------- YouTube player ----------
+  const fmtTime = (s) => s ? "".concat(Math.floor(s / 60), ":").concat(("0" + Math.floor(s % 60)).slice(-2)) : "";
+  const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+  const decode = (s) => new DOMParser().parseFromString(String(s != null ? s : ""), "text/html").documentElement.textContent;
   let player = null, playerReady = false, pendingId = null;
-
   window.onYouTubeIframeAPIReady = () => {
-    player = new YT.Player('player', {
-      width: '100%', height: '100%',
-      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0, cc_lang_pref: 'none' },
+    player = new YT.Player("player", {
+      width: "100%",
+      height: "100%",
+      playerVars: { autoplay: 1, controls: 0, disablekb: 1, fs: 0, iv_load_policy: 3, rel: 0, playsinline: 1, cc_load_policy: 0, cc_lang_pref: "none" },
       events: {
         onReady: () => {
           playerReady = true;
           player.setVolume(settings.volume);
-          if (pendingId) { player.loadVideoById(pendingId); pendingId = null; }
+          if (pendingId) {
+            player.loadVideoById(pendingId);
+            pendingId = null;
+          }
         },
-        onStateChange: e => {
-          if (e.data === YT.PlayerState.ENDED) { if (!isNcn(state.current)) playNext(); }
-          else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); setNeedTap(false); broadcast(); }
-          else if (e.data === YT.PlayerState.PAUSED) broadcast();
+        onStateChange: (e) => {
+          if (e.data === YT.PlayerState.ENDED) {
+            if (!isNcn(state.current)) playNext();
+          } else if (e.data === YT.PlayerState.PLAYING) {
+            els.paused.hidden = true;
+            hideCaptions();
+            setNeedTap(false);
+            broadcast();
+          } else if (e.data === YT.PlayerState.PAUSED) broadcast();
         },
         // YouTube โหลดโมดูลคำบรรยายทีหลัง → ปิดอีกครั้งเมื่อมันโหลด
         onApiChange: hideCaptions,
-        onError: e => {
-          const why = (e.data === 101 || e.data === 150) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'เล่นคลิปนี้ไม่ได้';
-          osd(`⚠ ${why} — ข้ามไปเพลงถัดไป`, 3000);
+        onError: (e) => {
+          const why = e.data === 101 || e.data === 150 ? "เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube" : "เล่นคลิปนี้ไม่ได้";
+          osd("⚠ ".concat(why, " — ข้ามไปเพลงถัดไป"), 3e3);
           if (!isNcn(state.current)) setTimeout(playNext, 1200);
-        },
-      },
+        }
+      }
     });
   };
-
-  // ปิดคำบรรยายอัตโนมัติ (CC) ของ YouTube ที่ขึ้นทับเนื้อเพลง เช่น [Music] [Applause]
   function hideCaptions() {
     if (!playerReady) return;
-    for (const m of ['captions', 'cc']) {
-      try { player.unloadModule(m); } catch { /* ignore */ }
+    for (const m of ["captions", "cc"]) {
+      try {
+        player.unloadModule(m);
+      } catch (e) {
+      }
     }
-    try { player.setOption('captions', 'track', {}); } catch { /* ignore */ }
+    try {
+      player.setOption("captions", "track", {});
+    } catch (e) {
+    }
   }
-
   function loadVideo(id) {
     setNeedTap(false);
     if (playerReady) player.loadVideoById(id);
     else pendingId = id;
-    // iPhone/iPad มักไม่ยอมเล่นเพลงที่มีเสียงเอง → ให้แตะที่วิดีโอเพื่อเริ่ม
     const item = state.current;
     setTimeout(() => {
       if (state.current !== item || !playerReady) return;
@@ -114,49 +170,54 @@
     }, 3500);
   }
   function setNeedTap(on) {
-    document.body.classList.toggle('needtap', on);
+    document.body.classList.toggle("needtap", on);
     els.tapHint.hidden = !on;
   }
   const isPlaying = () => playerReady && player.getPlayerState() === YT.PlayerState.PLAYING;
-
-  // ---------- เพลง Nick Karaoke (MIDI จากโฟลเดอร์ในเครื่อง) ----------
-  const isNcn = it => !!it && it.src === 'ncn';
-  const ncn = { lib: null, libP: null, player: null, files: new Map(), perm: null };
-  const ncnStage = $('#ncnStage'), ncnPermBox = $('#ncnPerm'), ncnOpt = $('#ncnOpt');
-  const NCN_OK = 'showDirectoryPicker' in window;
+  const isNcn = (it) => !!it && it.src === "ncn";
+  const ncn = { lib: null, libP: null, player: null, files: /* @__PURE__ */ new Map(), perm: null };
+  const ncnStage = $("#ncnStage"), ncnPermBox = $("#ncnPerm"), ncnOpt = $("#ncnOpt");
+  const NCN_OK = "showDirectoryPicker" in window && !!window.__dynImport;
   function ncnLib() {
     if (!NCN_OK) return Promise.resolve(null);
-    if (!ncn.libP) ncn.libP = import('./ncn-lib.js').then(async m => { const l = new m.NcnLibrary(); await l.load(); ncn.lib = l; return l; });
+    if (!ncn.libP) ncn.libP = dynImport("./ncn-lib.js").then(async (m) => {
+      const l = new m.NcnLibrary();
+      await l.load();
+      ncn.lib = l;
+      return l;
+    });
     return ncn.libP;
   }
   function ncnPlayer() {
-    if (!ncn.player) ncn.player = import('./ncn.js').then(m => new m.NcnPlayer(ncnStage));
+    if (!ncn.player) ncn.player = dynImport("./ncn.js").then((m) => new m.NcnPlayer(ncnStage));
     return ncn.player;
   }
   function renderNcnOpt() {
     if (!ncnOpt) return;
     ncnOpt.hidden = !NCN_OK;
     const n = ncn.lib ? ncn.lib.index.length : 0;
-    ncnOpt.textContent = n ? `🎹 คลังเพลง Nick Karaoke ในเครื่อง: ${n.toLocaleString()} เพลง (F10 อัปเดตรายชื่อ · Shift+F10 เปลี่ยนโฟลเดอร์)`
-      : '🎹 กด F10 (หรือแตะที่นี่) เพื่อเชื่อมคลังเพลง Nick Karaoke ในเครื่อง';
+    const ib = $("#ncnIdleBtn");
+    if (ib) ib.textContent = n ? "🎹 คลังเพลง Nick: ".concat(n.toLocaleString(), " เพลง (คลิกเพื่ออัปเดต)") : "🎹 เชื่อมคลังเพลง Nick Karaoke ในเครื่อง (F8)";
+    ncnOpt.textContent = n ? "🎹 คลังเพลง Nick Karaoke ในเครื่อง: ".concat(n.toLocaleString(), " เพลง (F8 อัปเดตรายชื่อ · Shift+F8 เปลี่ยนโฟลเดอร์)") : "🎹 กด F8 หรือ F10 (หรือคลิกที่นี่) เพื่อเชื่อมคลังเพลง Nick Karaoke ในเครื่อง";
   }
   async function connectNcn(changeFolder) {
     const lib = await ncnLib();
-    if (!lib) return osd('เลือกโฟลเดอร์ได้เฉพาะ Chrome / Edge บนคอมพิวเตอร์', 3500);
-    const prog = (d, t) => osd(t ? `📂 กำลังอ่านรายชื่อเพลง ${d.toLocaleString()} / ${t.toLocaleString()}` : '📂 กำลังค้นไฟล์เพลง…', 120000);
+    if (!lib) return osd("เลือกโฟลเดอร์ได้เฉพาะ Chrome / Edge บนคอมพิวเตอร์", 3500);
+    const prog = (d, t) => osd(t ? "📂 กำลังอ่านรายชื่อเพลง ".concat(d.toLocaleString(), " / ").concat(t.toLocaleString()) : "📂 กำลังค้นไฟล์เพลง…", 12e4);
     try {
       if (!changeFolder && lib.root && lib.index.length && await lib.ensurePermission(true)) {
         const r = await lib.scan(prog, false);
-        osd(`✔ คลังเพลง Nick: ${r.total.toLocaleString()} เพลง (เพิ่มใหม่ ${r.added})`, 3000);
+        osd("✔ คลังเพลง Nick: ".concat(r.total.toLocaleString(), " เพลง (เพิ่มใหม่ ").concat(r.added, ")"), 3e3);
       } else {
         const n = await lib.pick(prog);
-        osd(`✔ เชื่อมคลังเพลง Nick แล้ว ${n.toLocaleString()} เพลง — พิมพ์ชื่อเพลงเพื่อค้นหาได้เลย`, 4000);
+        osd("✔ เชื่อมคลังเพลง Nick แล้ว ".concat(n.toLocaleString(), " เพลง — พิมพ์ชื่อเพลงเพื่อค้นหาได้เลย"), 4e3);
       }
-    } catch (e) { osd(e.name === 'AbortError' ? 'ยกเลิกแล้ว' : '⚠ ' + e.message, e.name === 'AbortError' ? 900 : 5000); }
+    } catch (e) {
+      osd(e.name === "AbortError" ? "ยกเลิกแล้ว" : "⚠ " + e.message, e.name === "AbortError" ? 900 : 5e3);
+    }
     renderNcnOpt();
     if (!els.search.hidden) searchLocal(els.q.value.trim());
   }
-  // จองเพลง Nick (ขณะผู้ใช้กดปุ่มอยู่ → ขอสิทธิ์อ่านโฟลเดอร์ + เตรียมเสียงไว้ก่อน)
   async function ncnPrepare(item, interactive) {
     try {
       const lib = await ncnLib();
@@ -164,64 +225,85 @@
       if (await lib.ensurePermission(interactive)) {
         if (!ncn.files.has(item.id)) ncn.files.set(item.id, await lib.read(item.id.slice(4)));
       }
-      if (interactive) (await ncnPlayer()).init().catch(() => {});
-    } catch (e) { console.warn('ncn prepare', e); }
+      if (interactive) (await ncnPlayer()).init().catch(() => {
+      });
+    } catch (e) {
+      console.warn("ncn prepare", e);
+    }
   }
   function askNcnPermission() {
-    return new Promise(resolve => { ncn.perm = resolve; ncnPermBox.hidden = false; });
+    return new Promise((resolve) => {
+      ncn.perm = resolve;
+      ncnPermBox.hidden = false;
+    });
   }
   async function grantNcnPermission() {
     const lib = await ncnLib();
     const ok = lib && await lib.ensurePermission(true);
-    if (ok && ncn.perm) { ncnPermBox.hidden = true; const r = ncn.perm; ncn.perm = null; r(); }
-    else if (!ok) osd('ยังไม่ได้รับอนุญาตให้อ่านโฟลเดอร์เพลง', 2000);
+    if (ok && ncn.perm) {
+      ncnPermBox.hidden = true;
+      const r = ncn.perm;
+      ncn.perm = null;
+      r();
+    } else if (!ok) osd("ยังไม่ได้รับอนุญาตให้อ่านโฟลเดอร์เพลง", 2e3);
   }
-  ncnPermBox.addEventListener('click', grantNcnPermission);
-
-  const KEYS = ['C', 'C#', 'D', 'Eb', 'E', 'F', 'F#', 'G', 'Ab', 'A', 'Bb', 'B'];
-  const ALIAS = { Db: 'C#', 'D#': 'Eb', Gb: 'F#', 'G#': 'Ab', 'A#': 'Bb', Cb: 'B', Fb: 'E', 'E#': 'F', 'B#': 'C' };
+  ncnPermBox.addEventListener("click", grantNcnPermission);
+  const KEYS = ["C", "C#", "D", "Eb", "E", "F", "F#", "G", "Ab", "A", "Bb", "B"];
+  const ALIAS = { Db: "C#", "D#": "Eb", Gb: "F#", "G#": "Ab", "A#": "Bb", Cb: "B", Fb: "E", "E#": "F", "B#": "C" };
   function keyName(orig, shift) {
-    const m = /^([A-G][#b]?)(m?)/.exec(orig || '');
-    if (!m) return shift ? (shift > 0 ? '+' : '') + shift : 'เดิม';
+    const m = /^([A-G][#b]?)(m?)/.exec(orig || "");
+    if (!m) return shift ? (shift > 0 ? "+" : "") + shift : "เดิม";
     const i = KEYS.indexOf(ALIAS[m[1]] || m[1]);
     return i < 0 ? orig : KEYS[(i + shift + 120) % 12] + m[2];
   }
   async function ncnStatus(flash) {
-    const p = ncn.player && await ncn.player; const it = state.current;
+    const p = ncn.player && await ncn.player;
+    const it = state.current;
     if (!p || !isNcn(it)) return;
-    const k = p.keyShift, ks = `คีย์ ${keyName(it.key, k)}${k ? ` (${k > 0 ? '+' : ''}${k})` : ''}`;
-    const mel = p.melodyCh < 0 ? 'ไม่มีทำนองนำ' : `ทำนองนำ: ${p.melodyOn ? 'เปิด' : 'ปิด'}`;
-    $('#ncnStatus').textContent = `${ks} · ${mel}`;
-    if (flash) osd(flash === 'key' ? '🎼 ' + ks : (p.melodyCh < 0 ? '🎤 เพลงนี้ไม่มีช่องทำนองนำให้ปิด' : `🎤 ${mel}`), 1500);
+    const k = p.keyShift, ks = "คีย์ ".concat(keyName(it.key, k)).concat(k ? " (".concat(k > 0 ? "+" : "").concat(k, ")") : "");
+    const mel = p.melodyCh < 0 ? "ไม่มีทำนองนำ" : "ทำนองนำ: ".concat(p.melodyOn ? "เปิด" : "ปิด");
+    $("#ncnStatus").textContent = "".concat(ks, " · ").concat(mel);
+    if (flash) osd(flash === "key" ? "🎼 " + ks : p.melodyCh < 0 ? "🎤 เพลงนี้ไม่มีช่องทำนองนำให้ปิด" : "🎤 ".concat(mel), 1500);
     broadcast();
   }
   async function ncnKey(d) {
-    const p = ncn.player && await ncn.player; if (!p || !isNcn(state.current)) return;
+    const p = ncn.player && await ncn.player;
+    if (!p || !isNcn(state.current)) return;
     p.setKey(p.keyShift + d);
-    store.set('karaoke.web.ncnkey.' + state.current.id, p.keyShift);
-    ncnStatus('key');
+    store.set("karaoke.web.ncnkey." + state.current.id, p.keyShift);
+    ncnStatus("key");
   }
   async function ncnMelody() {
-    const p = ncn.player && await ncn.player; if (!p || !isNcn(state.current)) return;
-    if (p.melodyCh >= 0) { p.setMelody(!p.melodyOn); settings.ncnMelody = p.melodyOn; saveSettings(); }
-    ncnStatus('melody');
+    const p = ncn.player && await ncn.player;
+    if (!p || !isNcn(state.current)) return;
+    if (p.melodyCh >= 0) {
+      p.setMelody(!p.melodyOn);
+      settings.ncnMelody = p.melodyOn;
+      saveSettings();
+    }
+    ncnStatus("melody");
   }
   function stopNcn() {
-    document.body.classList.remove('ncn');
-    ncnStage.hidden = true; ncnPermBox.hidden = true; ncn.perm = null;
-    if (ncn.player) ncn.player.then(p => p.stop()).catch(() => {});
+    document.body.classList.remove("ncn");
+    ncnStage.hidden = true;
+    ncnPermBox.hidden = true;
+    ncn.perm = null;
+    if (ncn.player) ncn.player.then((p) => p.stop()).catch(() => {
+    });
   }
   async function playNcn(item) {
-    document.body.classList.add('ncn');
-    ncnStage.hidden = false; setNeedTap(false);
-    $('#ncnTitle').textContent = item.title; $('#ncnArtist').textContent = item.channel || '';
-    $('#ncnStatus').textContent = 'กำลังเตรียมเพลง…';
+    document.body.classList.add("ncn");
+    ncnStage.hidden = false;
+    setNeedTap(false);
+    $("#ncnTitle").textContent = item.title;
+    $("#ncnArtist").textContent = item.channel || "";
+    $("#ncnStatus").textContent = "กำลังเตรียมเพลง…";
     try {
       let files = ncn.files.get(item.id);
       if (!files) {
         const lib = await ncnLib();
-        if (!lib || !lib.root) throw new Error('ยังไม่ได้เชื่อมคลังเพลง Nick ในเครื่องนี้ (กด F10)');
-        if (!(await lib.ensurePermission(false))) {
+        if (!lib || !lib.root) throw new Error("ยังไม่ได้เชื่อมคลังเพลง Nick ในเครื่องนี้ (กด F10)");
+        if (!await lib.ensurePermission(false)) {
           await askNcnPermission();
           if (state.current !== item) return;
         }
@@ -231,50 +313,64 @@
       const p = await ncnPlayer();
       if (state.current !== item) return;
       await p.play(files, {
-        key: store.get('karaoke.web.ncnkey.' + item.id, 0),
+        key: store.get("karaoke.web.ncnkey." + item.id, 0),
         melody: settings.ncnMelody !== false,
-        onProgress: t => osd(t, 15000),
-        onEnded: () => { if (state.current === item) playNext(); },
+        onProgress: (t) => osd(t, 15e3),
+        onEnded: () => {
+          if (state.current === item) playNext();
+        }
       });
-      if (state.current !== item) { p.stop(); return; }
-      els.osd.classList.remove('show');
+      if (state.current !== item) {
+        p.stop();
+        return;
+      }
+      els.osd.classList.remove("show");
       p.setVolume(settings.volume / 100);
-      ncnStatus(); showNow(); broadcast();
+      ncnStatus();
+      showNow();
+      broadcast();
     } catch (e) {
       console.error(e);
-      osd('⚠ เล่นเพลง Nick ไม่ได้: ' + e.message, 4000);
-      setTimeout(() => { if (state.current === item) playNext(); }, 3000);
+      osd("⚠ เล่นเพลง Nick ไม่ได้: " + e.message, 4e3);
+      setTimeout(() => {
+        if (state.current === item) playNext();
+      }, 3e3);
     }
   }
-
-  // ---------- คิว / เล่นเพลง ----------
   function enqueue(r, now = false) {
     if (!r) return;
-    const item = { id: r.id, title: r.title, channel: r.channel || '', duration: r.duration || 0, thumb: r.thumb || '' };
-    if (isNcn(r)) { item.src = 'ncn'; item.key = r.key || ''; ncnPrepare(item, !r.fromRemote); }
+    const item = { id: r.id, title: r.title, channel: r.channel || "", duration: r.duration || 0, thumb: r.thumb || "" };
+    if (isNcn(r)) {
+      item.src = "ncn";
+      item.key = r.key || "";
+      ncnPrepare(item, !r.fromRemote);
+    }
     remember(item);
     if (now) {
       state.queue.unshift(item);
-      osd('▶ เล่นทันที: ' + item.title);
-      saveQueue(); playNext();
+      osd("▶ เล่นทันที: " + item.title);
+      saveQueue();
+      playNext();
     } else {
       state.queue.push(item);
       saveQueue();
-      osd(`✔ จองแล้ว (คิวที่ ${state.queue.length}): ${item.title}`);
+      osd("✔ จองแล้ว (คิวที่ ".concat(state.queue.length, "): ").concat(item.title));
       if (!state.current) playNext();
     }
-    renderQueue(); updateNextbar();
+    renderQueue();
+    updateNextbar();
   }
-
   function playNext() {
     const item = state.queue.shift();
-    saveQueue(); renderQueue(); updateNextbar();
+    saveQueue();
+    renderQueue();
+    updateNextbar();
     els.paused.hidden = true;
     if (!item) {
       state.current = null;
       if (playerReady) player.stopVideo();
       stopNcn();
-      els.nowbar.classList.add('fade');
+      els.nowbar.classList.add("fade");
       els.idle.hidden = false;
       broadcast();
       return;
@@ -283,508 +379,715 @@
     els.idle.hidden = true;
     if (isNcn(item)) {
       if (playerReady) player.stopVideo();
-      stopNcn(); playNcn(item);
+      stopNcn();
+      playNcn(item);
     } else {
-      stopNcn(); loadVideo(item.id);
+      stopNcn();
+      loadVideo(item.id);
     }
     showNow();
     broadcast();
   }
-
   function skip() {
-    if (!state.current && !state.queue.length) return osd('ไม่มีเพลงในคิว');
-    osd('⏭ เพลงถัดไป');
+    if (!state.current && !state.queue.length) return osd("ไม่มีเพลงในคิว");
+    osd("⏭ เพลงถัดไป");
     playNext();
   }
   function togglePause() {
     if (!state.current) {
       if (state.queue.length) return playNext();
-      return osd('ยังไม่มีเพลง — พิมพ์ชื่อเพลงเพื่อค้นหา');
+      return osd("ยังไม่มีเพลง — พิมพ์ชื่อเพลงเพื่อค้นหา");
     }
     if (isNcn(state.current)) {
       if (!ncn.player) return;
-      ncn.player.then(p => { p.toggle(); els.paused.hidden = !p.paused; if (!p.paused) osd('▶ เล่นต่อ', 900); broadcast(); });
+      ncn.player.then((p) => {
+        p.toggle();
+        els.paused.hidden = !p.paused;
+        if (!p.paused) osd("▶ เล่นต่อ", 900);
+        broadcast();
+      });
       return;
     }
     if (!playerReady) return;
-    if (isPlaying()) { player.pauseVideo(); els.paused.hidden = false; }
-    else { player.playVideo(); els.paused.hidden = true; osd('▶ เล่นต่อ', 900); }
+    if (isPlaying()) {
+      player.pauseVideo();
+      els.paused.hidden = false;
+    } else {
+      player.playVideo();
+      els.paused.hidden = true;
+      osd("▶ เล่นต่อ", 900);
+    }
   }
   function seek(sec) {
     if (isNcn(state.current)) {
-      if (ncn.player) ncn.player.then(p => { const t = p.seek(sec) || 0; osd(`${sec > 0 ? '⏩' : '⏪'} ${fmtTime(t) || '0:00'} / ${fmtTime(p.duration)}`, 900); });
+      if (ncn.player) ncn.player.then((p) => {
+        const t2 = p.seek(sec) || 0;
+        osd("".concat(sec > 0 ? "⏩" : "⏪", " ").concat(fmtTime(t2) || "0:00", " / ").concat(fmtTime(p.duration)), 900);
+      });
       return;
     }
     if (!state.current || !playerReady) return;
     const dur = player.getDuration() || 0;
     const t = Math.max(0, Math.min(dur - 1, player.getCurrentTime() + sec));
     player.seekTo(t, true);
-    osd(`${sec > 0 ? '⏩' : '⏪'} ${fmtTime(t) || '0:00'} / ${fmtTime(dur)}`, 900);
+    osd("".concat(sec > 0 ? "⏩" : "⏪", " ").concat(fmtTime(t) || "0:00", " / ").concat(fmtTime(dur)), 900);
   }
   function changeVolume(delta) {
     settings.volume = Math.max(0, Math.min(100, settings.volume + delta));
     saveSettings();
     if (playerReady) player.setVolume(settings.volume);
-    if (ncn.player) ncn.player.then(p => p.setVolume(settings.volume / 100));
-    osd(`🔈 เสียง ${settings.volume}%`);
+    if (ncn.player) ncn.player.then((p) => p.setVolume(settings.volume / 100));
+    osd("🔈 เสียง ".concat(settings.volume, "%"));
   }
   function removeLast() {
     const r = state.queue.pop();
-    if (r) { saveQueue(); osd('🗑 ลบออกจากคิว: ' + r.title); renderQueue(); updateNextbar(); }
-    else osd('คิวว่าง');
+    if (r) {
+      saveQueue();
+      osd("🗑 ลบออกจากคิว: " + r.title);
+      renderQueue();
+      updateNextbar();
+    } else osd("คิวว่าง");
   }
   function clearQueue() {
-    if (!state.queue.length) return osd('คิวว่าง');
-    state.queue = []; saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ล้างคิวทั้งหมดแล้ว');
+    if (!state.queue.length) return osd("คิวว่าง");
+    state.queue = [];
+    saveQueue();
+    renderQueue();
+    updateNextbar();
+    osd("🗑 ล้างคิวทั้งหมดแล้ว");
   }
-
-  if ('mediaSession' in navigator) {
-    navigator.mediaSession.setActionHandler('play', togglePause);
-    navigator.mediaSession.setActionHandler('pause', togglePause);
-    navigator.mediaSession.setActionHandler('nexttrack', skip);
+  if ("mediaSession" in navigator) {
+    navigator.mediaSession.setActionHandler("play", togglePause);
+    navigator.mediaSession.setActionHandler("pause", togglePause);
+    navigator.mediaSession.setActionHandler("nexttrack", skip);
   }
-
   function renderQueue() {
     broadcast();
     els.qcount.textContent = state.queue.length;
-    els.queue.innerHTML = state.queue.length
-      ? state.queue.map((i, n) => `<li>${esc(i.title)} <button class="rm" data-i="${n}" title="ลบออกจากคิว">✕</button></li>`).join('')
-      : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
+    els.queue.innerHTML = state.queue.length ? state.queue.map((i, n) => "<li>".concat(esc(i.title), ' <button class="rm" data-i="').concat(n, '" title="ลบออกจากคิว">✕</button></li>')).join("") : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
   }
-
-  // ---------- ค้นหา ----------
-  const CACHE_KEY = 'karaoke.web.searchcache';
+  const CACHE_KEY = "karaoke.web.searchcache";
   const searchCache = store.get(CACHE_KEY, {});
   let searchTimer = null, autoHideTimer = null;
-
   function openSearch(initial) {
     els.search.hidden = false;
     els.help.hidden = true;
-    els.q.value = initial || '';
+    els.q.value = initial || "";
     els.q.focus();
-    renderSuffix(); renderQueue();
-    if (initial) onInput(); else { state.yt = []; searchLocal(''); }
+    renderSuffix();
+    renderQueue();
+    if (initial) onInput();
+    else {
+      state.yt = [];
+      searchLocal("");
+    }
     resetAutoHide();
   }
   function closeSearch() {
     els.search.hidden = true;
     els.q.blur();
-    els.tbKeyboard && els.tbKeyboard.classList.remove('on');
-    clearTimeout(searchTimer); searchTimer = null;
+    els.tbKeyboard && els.tbKeyboard.classList.remove("on");
+    clearTimeout(searchTimer);
+    searchTimer = null;
     clearTimeout(autoHideTimer);
     focusCatcher();
   }
   function resetAutoHide() {
     clearTimeout(autoHideTimer);
-    autoHideTimer = setTimeout(() => { if (state.current && isPlaying()) closeSearch(); }, 20000);
+    autoHideTimer = setTimeout(() => {
+      if (state.current && isPlaying()) closeSearch();
+    }, 2e4);
   }
   function renderSuffix() {
-    els.suffixOpt.textContent = settings.suffix
-      ? '✅ เติมคำว่า "karaoke" ต่อท้ายคำค้นอัตโนมัติ (F2 หรือแตะที่นี่เพื่อปิด)'
-      : '⬜ ค้นตามที่พิมพ์ตรง ๆ (F2 หรือแตะที่นี่เพื่อเปิดการเติม "karaoke")';
+    els.suffixOpt.textContent = settings.suffix ? '✅ เติมคำว่า "karaoke" ต่อท้ายคำค้นอัตโนมัติ (F2 หรือแตะที่นี่เพื่อปิด)' : '⬜ ค้นตามที่พิมพ์ตรง ๆ (F2 หรือแตะที่นี่เพื่อเปิดการเติม "karaoke")';
   }
-
   function onInput() {
     resetAutoHide();
     clearTimeout(searchTimer);
     const q = els.q.value.trim();
     state.yt = [];
     searchLocal(q);
-    // ค้น YouTube เมื่อหยุดพิมพ์ 1.2 วินาที (ประหยัดโควตา) หรือกด Enter
     if (q.length >= 2) searchTimer = setTimeout(() => searchYT(q), searchUrl() ? 700 : 1200);
   }
-
   function searchLocal(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
-    const nick = (ncn.lib && q) ? ncn.lib.search(q, 40).map(s => ({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k })) : [];
-    const nickIds = new Set(nick.map(s => s.id));
-    state.local = nick.concat(state.history.filter(s => !nickIds.has(s.id))
-      .filter(s => words.every(w => `${s.title} ${s.channel}`.toLowerCase().includes(w)))
-      .slice(0, 15)
-      .map(s => ({ ...s, cached: true })));
+    const nick = ncn.lib && q ? ncn.lib.search(q, 40).map((s) => ({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k })) : [];
+    const nickIds = new Set(nick.map((s) => s.id));
+    state.local = nick.concat(state.history.filter((s) => !nickIds.has(s.id)).filter((s) => words.every((w) => "".concat(s.title, " ").concat(s.channel).toLowerCase().includes(w))).slice(0, 15).map((s) => __spreadProps(__spreadValues({}, s), { cached: true })));
     mergeResults();
   }
-
-  const isoDur = s => {
-    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || '');
+  const isoDur = (s) => {
+    const m = /PT(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?/.exec(s || "");
     return m ? (+m[1] || 0) * 3600 + (+m[2] || 0) * 60 + (+m[3] || 0) : 0;
   };
-
   async function searchYT(rawQ) {
     searchTimer = null;
     state.lastSearched = rawQ;
-    if (!searchUrl() && !apiKey()) { openSettings(); return; }
+    if (!searchUrl() && !apiKey()) {
+      openSettings();
+      return;
+    }
     let q = rawQ;
-    if (settings.suffix && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
+    if (settings.suffix && !/karaoke|คาราโอเกะ/i.test(q)) q += " karaoke";
     const seq = ++state.searchSeq;
-
     const hit = searchCache[q];
-    if (hit && Date.now() - hit.t < 24 * 3600e3) { state.yt = hit.rows; mergeResults(); return; }
-
+    if (hit && Date.now() - hit.t < 24 * 36e5) {
+      state.yt = hit.rows;
+      mergeResults();
+      return;
+    }
     els.searching.hidden = false;
     try {
-      let rows = null, proxyErr = '';
-      // 1) ค้นผ่านตัวกลาง Cloudflare Worker (ไม่ใช้โควตา)
+      let rows = null, proxyErr = "";
       if (searchUrl()) {
         try {
-          const r = await fetch(searchUrl() + '/?q=' + encodeURIComponent(q)).then(r => r.json());
+          const r = await fetch(searchUrl() + "/?q=" + encodeURIComponent(q)).then((r2) => r2.json());
           if (r.error) throw new Error(r.error);
           rows = r.results || [];
-        } catch (e) { proxyErr = e.message || 'ติดต่อตัวกลางค้นหาไม่ได้'; console.warn('worker search failed:', e); }
+        } catch (e) {
+          proxyErr = e.message || "ติดต่อตัวกลางค้นหาไม่ได้";
+          console.warn("worker search failed:", e);
+        }
       }
-      // 2) สำรอง: YouTube Data API
       if (rows === null) {
-        if (!apiKey()) throw new Error('ค้นหาไม่สำเร็จ: ' + proxyErr);
+        if (!apiKey()) throw new Error("ค้นหาไม่สำเร็จ: " + proxyErr);
         rows = await searchApi(q);
       }
       searchCache[q] = { t: Date.now(), rows };
       const keys = Object.keys(searchCache);
-      if (keys.length > 80) keys.sort((a, b) => searchCache[a].t - searchCache[b].t).slice(0, keys.length - 80).forEach(k => delete searchCache[k]);
+      if (keys.length > 80) keys.sort((a, b) => searchCache[a].t - searchCache[b].t).slice(0, keys.length - 80).forEach((k) => delete searchCache[k]);
       store.set(CACHE_KEY, searchCache);
       if (seq !== state.searchSeq) return;
       state.yt = rows;
       mergeResults();
     } catch (e) {
-      if (seq === state.searchSeq) osd('⚠ ' + e.message, 4500);
+      if (seq === state.searchSeq) osd("⚠ " + e.message, 4500);
     } finally {
       if (seq === state.searchSeq) els.searching.hidden = true;
     }
   }
-
   async function searchApi(q) {
     {
       const p = new URLSearchParams({
-        part: 'snippet', type: 'video', videoEmbeddable: 'true', maxResults: '20', q, key: apiKey(),
+        part: "snippet",
+        type: "video",
+        videoEmbeddable: "true",
+        maxResults: "20",
+        q,
+        key: apiKey()
       });
-      const r = await fetch('https://www.googleapis.com/youtube/v3/search?' + p).then(r => r.json());
+      const r = await fetch("https://www.googleapis.com/youtube/v3/search?" + p).then((r2) => r2.json());
       if (r.error) throw new Error(apiError(r.error));
-      let rows = (r.items || []).filter(i => i.id && i.id.videoId).map(i => ({
+      let rows = (r.items || []).filter((i) => i.id && i.id.videoId).map((i) => ({
         id: i.id.videoId,
         title: decode(i.snippet.title),
         channel: decode(i.snippet.channelTitle),
-        thumb: (i.snippet.thumbnails.medium || i.snippet.thumbnails.default || {}).url || '',
-        duration: 0,
+        thumb: (i.snippet.thumbnails.medium || i.snippet.thumbnails.default || {}).url || "",
+        duration: 0
       }));
-      // ดึงความยาวเพลง (ใช้โควตาแค่ 1 หน่วย)
       if (rows.length) {
-        const d = await fetch('https://www.googleapis.com/youtube/v3/videos?' + new URLSearchParams({
-          part: 'contentDetails', id: rows.map(x => x.id).join(','), key: apiKey(),
-        })).then(r => r.json()).catch(() => ({}));
-        const dur = Object.fromEntries((d.items || []).map(v => [v.id, isoDur(v.contentDetails.duration)]));
-        rows = rows.map(x => ({ ...x, duration: dur[x.id] || 0 }));
+        const d = await fetch("https://www.googleapis.com/youtube/v3/videos?" + new URLSearchParams({
+          part: "contentDetails",
+          id: rows.map((x) => x.id).join(","),
+          key: apiKey()
+        })).then((r2) => r2.json()).catch(() => ({}));
+        const dur = {};
+        (d.items || []).forEach((v) => {
+          dur[v.id] = isoDur(v.contentDetails.duration);
+        });
+        rows = rows.map((x) => __spreadProps(__spreadValues({}, x), { duration: dur[x.id] || 0 }));
       }
       return rows;
     }
   }
-
   function apiError(err) {
     const reason = err.errors && err.errors[0] && err.errors[0].reason;
-    if (reason === 'quotaExceeded' || reason === 'dailyLimitExceeded') return 'โควตาค้นหาวันนี้หมดแล้ว (รีเซ็ตเวลา 14:00 น. เวลาไทย) — ยังเล่นเพลงจากประวัติได้';
-    if (reason === 'keyInvalid' || err.code === 400) return 'API key ไม่ถูกต้อง — กด F3 เพื่อแก้ไข';
-    if (err.code === 403) return 'API key ใช้กับเว็บนี้ไม่ได้ (ตรวจการจำกัดโดเมน/เปิดใช้ YouTube Data API v3)';
-    return 'ค้นหาไม่สำเร็จ: ' + (err.message || err.code);
+    if (reason === "quotaExceeded" || reason === "dailyLimitExceeded") return "โควตาค้นหาวันนี้หมดแล้ว (รีเซ็ตเวลา 14:00 น. เวลาไทย) — ยังเล่นเพลงจากประวัติได้";
+    if (reason === "keyInvalid" || err.code === 400) return "API key ไม่ถูกต้อง — กด F3 เพื่อแก้ไข";
+    if (err.code === 403) return "API key ใช้กับเว็บนี้ไม่ได้ (ตรวจการจำกัดโดเมน/เปิดใช้ YouTube Data API v3)";
+    return "ค้นหาไม่สำเร็จ: " + (err.message || err.code);
   }
-
   function mergeResults() {
-    const seen = new Set(state.local.map(r => r.id));
-    const prevId = state.results[state.sel]?.id;
-    state.results = [...state.local, ...state.yt.filter(r => !seen.has(r.id))];
-    const keep = state.results.findIndex(r => r.id === prevId);
+    var _a;
+    const seen = new Set(state.local.map((r) => r.id));
+    const prevId = (_a = state.results[state.sel]) == null ? void 0 : _a.id;
+    state.results = [...state.local, ...state.yt.filter((r) => !seen.has(r.id))];
+    const keep = state.results.findIndex((r) => r.id === prevId);
     state.sel = keep >= 0 && els.q.value.trim() ? keep : 0;
     renderResults();
   }
-
   function renderResults() {
+    var _a;
     if (!state.results.length) {
       const q = els.q.value.trim();
-      els.results.innerHTML = `<div class="empty">${!q ? (state.history.length ? '' : 'พิมพ์ชื่อเพลงหรือศิลปิน') : (searchTimer || !els.searching.hidden ? 'กำลังค้นหา… (กด Enter เพื่อค้นทันที)' : 'ไม่พบเพลง')}</div>`;
+      els.results.innerHTML = '<div class="empty">'.concat(!q ? state.history.length ? "" : "พิมพ์ชื่อเพลงหรือศิลปิน" : searchTimer || !els.searching.hidden ? "กำลังค้นหา… (กด Enter เพื่อค้นทันที)" : "ไม่พบเพลง", "</div>");
       return;
     }
-    els.results.innerHTML = state.results.map((r, i) => `
-      <li class="${i === state.sel ? 'sel' : ''}">
-        ${isNcn(r) ? `<div class="ncnthumb">🎹<small>${esc(r.key || '')}</small></div>` : `<img src="${esc(r.thumb)}" alt="" loading="lazy">`}
-        <div>
-          <div class="t">${esc(r.title)}</div>
-          <div class="m">${isNcn(r) ? '<span class="badge nick">Nick</span>' : ''}${r.cached ? '<span class="badge">เคยร้อง</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}${isNcn(r) ? ' · #' + esc(r.id.slice(4)) : ''}</div>
-        </div>
-        ${isTouch ? '<button class="tbtn playnow">▶ เล่นเลย</button>' : ''}
-      </li>`).join('');
-    els.results.children[state.sel]?.scrollIntoView({ block: 'nearest' });
+    els.results.innerHTML = state.results.map((r, i) => '\n      <li class="'.concat(i === state.sel ? "sel" : "", '">\n        ').concat(isNcn(r) ? '<div class="ncnthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="'.concat(esc(r.thumb), '" alt="" loading="lazy">'), '\n        <div>\n          <div class="t">').concat(esc(r.title), '</div>\n          <div class="m">').concat(isNcn(r) ? '<span class="badge nick">Nick</span>' : "").concat(r.cached ? '<span class="badge">เคยร้อง</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "").concat(isNcn(r) ? " · #" + esc(r.id.slice(4)) : "", "</div>\n        </div>\n        ").concat(isTouch ? '<button class="tbtn playnow">▶ เล่นเลย</button>' : "", "\n      </li>")).join("");
+    (_a = els.results.children[state.sel]) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
   }
-
   function moveSel(d) {
     if (!state.results.length) return;
     state.sel = (state.sel + d + state.results.length) % state.results.length;
     renderResults();
   }
-
   function onEnter(now) {
     const q = els.q.value.trim();
-    // คำค้นนี้ยังไม่ได้ค้นจาก YouTube → ค้นก่อน (กด Enter อีกครั้งเพื่อจอง)
     if (q && q !== state.lastSearched) {
       clearTimeout(searchTimer);
       searchYT(q);
-      if (isTouch) els.q.blur();          // เก็บคีย์บอร์ดบนจอ ให้แตะเลือกเพลงได้
+      if (isTouch) els.q.blur();
       return;
     }
     if (!state.results.length) return;
     enqueue(state.results[state.sel], now);
     closeSearch();
   }
-
-  els.q.addEventListener('input', onInput);
-
-  // ---------- ตั้งค่า API key ----------
+  els.q.addEventListener("input", onInput);
   function openSettings() {
     els.settings.hidden = false;
-    els.search.hidden = true; els.help.hidden = true;
+    els.search.hidden = true;
+    els.help.hidden = true;
     els.apiKey.value = settings.apiKey;
     els.apiKey.focus();
   }
-  function closeSettings() { els.settings.hidden = true; focusCatcher(); }
-
-  // ---------- ช่องรับพิมพ์ที่มองไม่เห็น ----------
+  function closeSettings() {
+    els.settings.hidden = true;
+    focusCatcher();
+  }
   const focusCatcher = () => {
-    if (isTouch) return;   // จอสัมผัส: ไม่ดึงโฟกัส (ไม่งั้นคีย์บอร์ดบนจอเด้งขึ้นเอง) — คีย์บอร์ดจริงยังพิมพ์ได้
+    if (isTouch) return;
     if (els.search.hidden && els.settings.hidden) els.catcher.focus({ preventScroll: true });
   };
-  els.catcher.addEventListener('input', () => {
-    const v = els.catcher.value; els.catcher.value = '';
+  els.catcher.addEventListener("input", () => {
+    const v = els.catcher.value;
+    els.catcher.value = "";
     if (v.trim() && els.search.hidden) openSearch(v);
   });
-  els.catcher.addEventListener('blur', () => setTimeout(focusCatcher, 0));
-  window.addEventListener('focus', focusCatcher);
-  // ถ้าโฟกัสหลุดไปที่ iframe ของ YouTube ให้ดึงกลับ
-  window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') { document.activeElement.blur(); focusCatcher(); } }, 0));
-
-  // ---------- แป้นพิมพ์ ----------
-  document.addEventListener('keydown', e => {
+  els.catcher.addEventListener("blur", () => setTimeout(focusCatcher, 0));
+  window.addEventListener("focus", focusCatcher);
+  window.addEventListener("blur", () => setTimeout(() => {
+    if (document.activeElement && document.activeElement.tagName === "IFRAME") {
+      document.activeElement.blur();
+      focusCatcher();
+    }
+  }, 0));
+  document.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
-    if (ncn.player) ncn.player.then(p => p.resume());
-    document.body.classList.remove('mouse');
+    if (ncn.player) ncn.player.then((p) => p.resume());
+    document.body.classList.remove("mouse");
     const k = e.key;
-
-    // หน้าตั้งค่า
     if (!els.settings.hidden) {
-      if (k === 'Escape') { e.preventDefault(); closeSettings(); }
-      else if (k === 'Enter') {
+      if (k === "Escape") {
         e.preventDefault();
-        settings.apiKey = els.apiKey.value.trim(); saveSettings();
-        closeSettings(); osd(settings.apiKey ? '✔ บันทึก API key แล้ว' : 'ลบ API key แล้ว');
+        closeSettings();
+      } else if (k === "Enter") {
+        e.preventDefault();
+        settings.apiKey = els.apiKey.value.trim();
+        saveSettings();
+        closeSettings();
+        osd(settings.apiKey ? "✔ บันทึก API key แล้ว" : "ลบ API key แล้ว");
       }
       return;
     }
-
-    if (k === 'F1') { e.preventDefault(); els.help.hidden = !els.help.hidden; if (!els.help.hidden) closeSearch(); return; }
-    if (k === 'F3') { e.preventDefault(); openSettings(); return; }
-    if (k === 'F9') { e.preventDefault(); showRemoteFor(20000); return; }
-    if (k === 'F10') { e.preventDefault(); connectNcn(e.shiftKey); return; }
-    if (ncn.perm && (k === 'Enter' || k === ' ')) { e.preventDefault(); grantNcnPermission(); return; }
-    if (isNcn(state.current) && e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); ncnKey(k === 'ArrowUp' ? 1 : -1); return; }
-    if (isNcn(state.current) && k === 'Tab') { e.preventDefault(); ncnMelody(); return; }
-    if (k === 'F11') return;
-    if (!els.help.hidden && k === 'Escape') { els.help.hidden = true; return; }
-
-    // ---- ตอนช่องค้นหาเปิดอยู่ ----
+    if (k === "F1") {
+      e.preventDefault();
+      els.help.hidden = !els.help.hidden;
+      if (!els.help.hidden) closeSearch();
+      return;
+    }
+    if (k === "F3") {
+      e.preventDefault();
+      openSettings();
+      return;
+    }
+    if (k === "F9") {
+      e.preventDefault();
+      showRemoteFor(2e4);
+      return;
+    }
+    if (k === "F10" || k === "F8") {
+      e.preventDefault();
+      connectNcn(e.shiftKey);
+      return;
+    }
+    if (ncn.perm && (k === "Enter" || k === " ")) {
+      e.preventDefault();
+      grantNcnPermission();
+      return;
+    }
+    if (isNcn(state.current) && e.shiftKey && (k === "ArrowUp" || k === "ArrowDown")) {
+      e.preventDefault();
+      ncnKey(k === "ArrowUp" ? 1 : -1);
+      return;
+    }
+    if (isNcn(state.current) && k === "Tab") {
+      e.preventDefault();
+      ncnMelody();
+      return;
+    }
+    if (k === "F11") return;
+    if (!els.help.hidden && k === "Escape") {
+      els.help.hidden = true;
+      return;
+    }
     if (!els.search.hidden) {
       resetAutoHide();
       switch (k) {
-        case 'Escape': e.preventDefault(); closeSearch(); return;
-        case 'ArrowDown': e.preventDefault(); moveSel(1); return;
-        case 'ArrowUp': e.preventDefault(); moveSel(-1); return;
-        case 'PageDown': e.preventDefault(); moveSel(5); return;
-        case 'PageUp': e.preventDefault(); moveSel(-5); return;
-        case 'Enter': e.preventDefault(); onEnter(e.ctrlKey || e.metaKey || e.shiftKey); return;
-        case 'Tab': e.preventDefault(); return;
-        case 'F2': e.preventDefault(); settings.suffix = !settings.suffix; saveSettings(); renderSuffix(); if (els.q.value.trim()) searchYT(els.q.value.trim()); return;
-        case 'F4': e.preventDefault(); clearQueue(); return;
+        case "Escape":
+          e.preventDefault();
+          closeSearch();
+          return;
+        case "ArrowDown":
+          e.preventDefault();
+          moveSel(1);
+          return;
+        case "ArrowUp":
+          e.preventDefault();
+          moveSel(-1);
+          return;
+        case "PageDown":
+          e.preventDefault();
+          moveSel(5);
+          return;
+        case "PageUp":
+          e.preventDefault();
+          moveSel(-5);
+          return;
+        case "Enter":
+          e.preventDefault();
+          onEnter(e.ctrlKey || e.metaKey || e.shiftKey);
+          return;
+        case "Tab":
+          e.preventDefault();
+          return;
+        case "F2":
+          e.preventDefault();
+          settings.suffix = !settings.suffix;
+          saveSettings();
+          renderSuffix();
+          if (els.q.value.trim()) searchYT(els.q.value.trim());
+          return;
+        case "F4":
+          e.preventDefault();
+          clearQueue();
+          return;
       }
-      if (e.ctrlKey && k === 'ArrowRight') { e.preventDefault(); skip(); return; }
+      if (e.ctrlKey && k === "ArrowRight") {
+        e.preventDefault();
+        skip();
+        return;
+      }
       if (document.activeElement !== els.q) els.q.focus();
       return;
     }
-
-    // ---- ตอนดูวิดีโอ ----
-    if (e.ctrlKey && k === 'ArrowRight') { e.preventDefault(); skip(); return; }
+    if (e.ctrlKey && k === "ArrowRight") {
+      e.preventDefault();
+      skip();
+      return;
+    }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     switch (k) {
-      case ' ': e.preventDefault(); togglePause(); return;
-      case 'Tab': e.preventDefault(); osd('เวอร์ชันเว็บแยกช่องเสียงไม่ได้ — ใช้เวอร์ชันรันในเครื่องถ้าต้องการตัดเสียงร้อง', 2600); return;
-      case 'End': e.preventDefault(); skip(); return;
-      case 'Home': e.preventDefault();
-        if (isNcn(state.current)) { if (ncn.player) ncn.player.then(p => { p.restart(); osd('⏮ เริ่มเพลงใหม่'); }); }
-        else if (state.current && playerReady) { player.seekTo(0, true); osd('⏮ เริ่มเพลงใหม่'); }
+      case " ":
+        e.preventDefault();
+        togglePause();
         return;
-      case 'ArrowLeft': e.preventDefault(); seek(-5); return;
-      case 'ArrowRight': e.preventDefault(); seek(5); return;
-      case 'ArrowUp': case '+': case '=': e.preventDefault(); changeVolume(10); return;
-      case 'ArrowDown': case '-': e.preventDefault(); changeVolume(-10); return;
-      case 'Enter': e.preventDefault(); openSearch(''); return;
-      case 'Delete': e.preventDefault(); removeLast(); return;
-      case 'F4': e.preventDefault(); clearQueue(); return;
-      case 'Escape': return;
+      case "Tab":
+        e.preventDefault();
+        osd("เวอร์ชันเว็บแยกช่องเสียงไม่ได้ — ใช้เวอร์ชันรันในเครื่องถ้าต้องการตัดเสียงร้อง", 2600);
+        return;
+      case "End":
+        e.preventDefault();
+        skip();
+        return;
+      case "Home":
+        e.preventDefault();
+        if (isNcn(state.current)) {
+          if (ncn.player) ncn.player.then((p) => {
+            p.restart();
+            osd("⏮ เริ่มเพลงใหม่");
+          });
+        } else if (state.current && playerReady) {
+          player.seekTo(0, true);
+          osd("⏮ เริ่มเพลงใหม่");
+        }
+        return;
+      case "ArrowLeft":
+        e.preventDefault();
+        seek(-5);
+        return;
+      case "ArrowRight":
+        e.preventDefault();
+        seek(5);
+        return;
+      case "ArrowUp":
+      case "+":
+      case "=":
+        e.preventDefault();
+        changeVolume(10);
+        return;
+      case "ArrowDown":
+      case "-":
+        e.preventDefault();
+        changeVolume(-10);
+        return;
+      case "Enter":
+        e.preventDefault();
+        openSearch("");
+        return;
+      case "Delete":
+        e.preventDefault();
+        removeLast();
+        return;
+      case "F4":
+        e.preventDefault();
+        clearQueue();
+        return;
+      case "Escape":
+        return;
     }
-    if (k.length === 1) { e.preventDefault(); openSearch(k); }
+    if (k.length === 1) {
+      e.preventDefault();
+      openSearch(k);
+    }
   });
-
-  document.addEventListener('mousemove', () => document.body.classList.add('mouse'));
-  els.results.addEventListener('click', e => {
-    const li = e.target.closest('li'); if (!li) return;
+  document.addEventListener("mousemove", () => document.body.classList.add("mouse"));
+  els.results.addEventListener("click", (e) => {
+    const li = e.target.closest("li");
+    if (!li) return;
     state.sel = [...els.results.children].indexOf(li);
-    enqueue(state.results[state.sel], !!e.target.closest('.playnow'));
+    enqueue(state.results[state.sel], !!e.target.closest(".playnow"));
     closeSearch();
   });
-  els.queue.addEventListener('click', e => {
-    const b = e.target.closest('.rm'); if (!b) return;
+  els.queue.addEventListener("click", (e) => {
+    const b = e.target.closest(".rm");
+    if (!b) return;
     const [r] = state.queue.splice(+b.dataset.i, 1);
-    if (r) { saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
+    if (r) {
+      saveQueue();
+      renderQueue();
+      updateNextbar();
+      osd("🗑 ลบออกจากคิว: " + r.title);
+    }
   });
-
-  // ---------- ปุ่มบนจอ (iPad / มือถือ) ----------
-  // ไม่ให้ปุ่มแย่งโฟกัสจากช่องค้นหา (ไม่งั้นคีย์บอร์ดจะหุบเองก่อนกด)
-  els.toolbar.addEventListener('pointerdown', e => e.preventDefault());
-  $('#closeSearch').addEventListener('pointerdown', e => e.preventDefault());
-  els.tbKeyboard.addEventListener('click', () => {
-    if (els.search.hidden) openSearch('');            // เปิดช่องค้นหา + เรียกคีย์บอร์ด
-    else if (document.activeElement === els.q) els.q.blur();   // เก็บคีย์บอร์ด
-    else els.q.focus();                                // เรียกคีย์บอร์ดอีกครั้ง
+  els.toolbar.addEventListener("pointerdown", (e) => e.preventDefault());
+  $("#closeSearch").addEventListener("pointerdown", (e) => e.preventDefault());
+  els.tbKeyboard.addEventListener("click", () => {
+    if (els.search.hidden) openSearch("");
+    else if (document.activeElement === els.q) els.q.blur();
+    else els.q.focus();
     syncKeyboardBtn();
   });
-  els.suffixOpt.addEventListener('click', () => {
-    settings.suffix = !settings.suffix; saveSettings(); renderSuffix();
-    state.lastSearched = '';
+  els.suffixOpt.addEventListener("click", () => {
+    settings.suffix = !settings.suffix;
+    saveSettings();
+    renderSuffix();
+    state.lastSearched = "";
     if (els.q.value.trim()) searchYT(els.q.value.trim());
   });
-  $('#tbPlay').addEventListener('click', togglePause);
-  $('#tbNext').addEventListener('click', skip);
-  $('#tbKeyDown').addEventListener('click', () => ncnKey(-1));
-  $('#tbKeyUp').addEventListener('click', () => ncnKey(1));
-  $('#tbMelody').addEventListener('click', ncnMelody);
-  if (ncnOpt) ncnOpt.addEventListener('click', () => connectNcn(false));
-  $('#tbRemote').addEventListener('click', () => showRemoteFor(20000));
-  $('#closeSearch').addEventListener('click', closeSearch);
-  els.search.addEventListener('click', e => { if (e.target === els.search) closeSearch(); });
-  $('#saveKey').addEventListener('click', () => {
-    settings.apiKey = els.apiKey.value.trim(); saveSettings();
-    closeSettings(); osd(settings.apiKey ? '✔ บันทึก API key แล้ว' : 'ลบ API key แล้ว');
-  });
-  $('#closeKey').addEventListener('click', closeSettings);
-  function syncKeyboardBtn() {
-    setTimeout(() => els.tbKeyboard.classList.toggle('on', document.activeElement === els.q), 50);
+  $("#tbPlay").addEventListener("click", togglePause);
+  $("#tbNext").addEventListener("click", skip);
+  $("#tbKeyDown").addEventListener("click", () => ncnKey(-1));
+  $("#tbKeyUp").addEventListener("click", () => ncnKey(1));
+  $("#tbMelody").addEventListener("click", ncnMelody);
+  if (ncnOpt) ncnOpt.addEventListener("click", () => connectNcn(false));
+  const ncnIdleBtn = $("#ncnIdleBtn");
+  if (ncnIdleBtn) {
+    ncnIdleBtn.hidden = !NCN_OK;
+    ncnIdleBtn.addEventListener("click", () => connectNcn(false));
   }
-  els.q.addEventListener('focus', syncKeyboardBtn);
-  els.q.addEventListener('blur', syncKeyboardBtn);
-  // ปุ่มจางลงเมื่อไม่ได้แตะ จะได้ไม่บังวิดีโอ
+  $("#tbRemote").addEventListener("click", () => showRemoteFor(2e4));
+  $("#closeSearch").addEventListener("click", closeSearch);
+  els.search.addEventListener("click", (e) => {
+    if (e.target === els.search) closeSearch();
+  });
+  $("#saveKey").addEventListener("click", () => {
+    settings.apiKey = els.apiKey.value.trim();
+    saveSettings();
+    closeSettings();
+    osd(settings.apiKey ? "✔ บันทึก API key แล้ว" : "ลบ API key แล้ว");
+  });
+  $("#closeKey").addEventListener("click", closeSettings);
+  function syncKeyboardBtn() {
+    setTimeout(() => els.tbKeyboard.classList.toggle("on", document.activeElement === els.q), 50);
+  }
+  els.q.addEventListener("focus", syncKeyboardBtn);
+  els.q.addEventListener("blur", syncKeyboardBtn);
   let dimTimer;
-  const wake = () => { els.toolbar.classList.remove('dim'); clearTimeout(dimTimer); dimTimer = setTimeout(() => els.toolbar.classList.add('dim'), 4000); };
-  document.addEventListener('touchstart', () => { if (!document.body.classList.contains('touch')) document.body.classList.add('touch'); wake(); }, { passive: true });
+  const wake = () => {
+    els.toolbar.classList.remove("dim");
+    clearTimeout(dimTimer);
+    dimTimer = setTimeout(() => els.toolbar.classList.add("dim"), 4e3);
+  };
+  document.addEventListener("touchstart", () => {
+    if (!document.body.classList.contains("touch")) document.body.classList.add("touch");
+    wake();
+  }, { passive: true });
   wake();
-
-  // ---------- รีโมตมือถือ (มือถือเชื่อมกับจอเล่นโดยตรงผ่าน WebRTC / PeerJS) ----------
-  const PEER_PREFIX = 'osk-karaoke-';
-  const remote = { peer: null, conns: new Set(), code: store.get('karaoke.web.room', null), tries: 0, online: false, showUntil: 0 };
-  const remoteBox = $('#remoteBox');
-
+  const PEER_PREFIX = "osk-karaoke-";
+  const remote = { peer: null, conns: /* @__PURE__ */ new Set(), code: store.get("karaoke.web.room", null), tries: 0, online: false, showUntil: 0 };
+  const remoteBox = $("#remoteBox");
   function remoteUrl() {
-    const base = location.href.replace(/[#?].*$/, '').replace(/index\.html$/, '');
-    return base.replace(/\/?$/, '/') + 'remote.html?room=' + remote.code;
+    const base = location.href.replace(/[#?].*$/, "").replace(/index\.html$/, "");
+    return base.replace(/\/?$/, "/") + "remote.html?room=" + remote.code;
   }
   function drawQr() {
-    $('#roomCode').textContent = remote.code || '—';
+    $("#roomCode").textContent = remote.code || "—";
     if (!remote.code || !window.qrcode) return;
     try {
-      const qr = qrcode(0, 'M'); qr.addData(remoteUrl()); qr.make();
-      $('#qr').innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
-    } catch (e) { console.warn(e); }
+      const qr = qrcode(0, "M");
+      qr.addData(remoteUrl());
+      qr.make();
+      $("#qr").innerHTML = qr.createSvgTag({ cellSize: 4, margin: 2, scalable: true });
+    } catch (e) {
+      console.warn(e);
+    }
   }
   function remoteStatus() {
     const n = remote.conns.size;
-    $('#remoteStatus').textContent = !remote.online ? '⏳ กำลังเชื่อมต่อระบบรีโมต…'
-      : n ? `✅ มีมือถือเชื่อมต่ออยู่ ${n} เครื่อง` : 'พร้อมให้มือถือเชื่อมต่อ';
+    $("#remoteStatus").textContent = !remote.online ? "⏳ กำลังเชื่อมต่อระบบรีโมต…" : n ? "✅ มีมือถือเชื่อมต่ออยู่ ".concat(n, " เครื่อง") : "พร้อมให้มือถือเชื่อมต่อ";
   }
-  function showRemoteFor(ms) { remote.showUntil = Date.now() + ms; updateRemoteBox(); }
+  function showRemoteFor(ms) {
+    remote.showUntil = Date.now() + ms;
+    updateRemoteBox();
+  }
   function updateRemoteBox() {
-    // แสดงตอนหน้ารอ / ตอนเปิดช่องค้นหา / ตอนกด F9 หรือ 📱 — ระหว่างร้องจะซ่อนไม่ให้บังเนื้อเพลง
-    const show = !!window.Peer && !!remote.code &&
-      (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
+    const show = !!window.Peer && !!remote.code && (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
     remoteBox.hidden = !show;
   }
-  setInterval(updateRemoteBox, 1000);
-
+  setInterval(updateRemoteBox, 1e3);
   function startRemote() {
-    if (!window.Peer) { console.warn('PeerJS not loaded — remote disabled'); return; }
-    if (!remote.code) { remote.code = String(10000 + Math.floor(Math.random() * 90000)); store.set('karaoke.web.room', remote.code); }
-    drawQr(); remoteStatus(); updateRemoteBox();
+    if (!window.Peer) {
+      console.warn("PeerJS not loaded — remote disabled");
+      return;
+    }
+    if (!remote.code) {
+      remote.code = String(1e4 + Math.floor(Math.random() * 9e4));
+      store.set("karaoke.web.room", remote.code);
+    }
+    drawQr();
+    remoteStatus();
+    updateRemoteBox();
     const peer = new Peer(PEER_PREFIX + remote.code);
     remote.peer = peer;
-    peer.on('open', () => { remote.online = true; remote.tries = 0; remoteStatus(); });
-    peer.on('disconnected', () => { remote.online = false; remoteStatus(); setTimeout(() => { if (!peer.destroyed) peer.reconnect(); }, 2000); });
-    peer.on('error', err => {
-      if (err.type === 'unavailable-id') {
-        // รหัสเดิมยังค้างอยู่ (เช่น เพิ่งรีเฟรช) → รอแล้วลองใหม่ ถ้ายังไม่ได้ค่อยเปลี่ยนรหัส
+    peer.on("open", () => {
+      remote.online = true;
+      remote.tries = 0;
+      remoteStatus();
+    });
+    peer.on("disconnected", () => {
+      remote.online = false;
+      remoteStatus();
+      setTimeout(() => {
+        if (!peer.destroyed) peer.reconnect();
+      }, 2e3);
+    });
+    peer.on("error", (err) => {
+      if (err.type === "unavailable-id") {
         peer.destroy();
-        if (++remote.tries > 4) { remote.code = null; store.set('karaoke.web.room', null); remote.tries = 0; }
-        setTimeout(startRemote, 3000);
-      } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
-        remote.online = false; remoteStatus();
-        setTimeout(() => { if (!peer.destroyed && peer.disconnected) peer.reconnect(); }, 4000);
+        if (++remote.tries > 4) {
+          remote.code = null;
+          store.set("karaoke.web.room", null);
+          remote.tries = 0;
+        }
+        setTimeout(startRemote, 3e3);
+      } else if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) {
+        remote.online = false;
+        remoteStatus();
+        setTimeout(() => {
+          if (!peer.destroyed && peer.disconnected) peer.reconnect();
+        }, 4e3);
       }
     });
-    peer.on('connection', conn => {
-      conn.on('open', () => { remote.conns.add(conn); remoteStatus(); conn.send(stateMsg()); osd('📱 มือถือเชื่อมต่อแล้ว'); });
-      conn.on('data', d => handleRemote(d, conn));
-      const gone = () => { remote.conns.delete(conn); remoteStatus(); };
-      conn.on('close', gone); conn.on('error', gone);
+    peer.on("connection", (conn) => {
+      conn.on("open", () => {
+        remote.conns.add(conn);
+        remoteStatus();
+        conn.send(stateMsg());
+        osd("📱 มือถือเชื่อมต่อแล้ว");
+      });
+      conn.on("data", (d) => handleRemote(d, conn));
+      const gone = () => {
+        remote.conns.delete(conn);
+        remoteStatus();
+      };
+      conn.on("close", gone);
+      conn.on("error", gone);
     });
   }
-
   function stateMsg() {
-    const pick = i => i && { id: i.id, title: i.title, channel: i.channel || '', duration: i.duration || 0, src: i.src || 'yt', key: i.key || '' };
+    const pick = (i) => i && { id: i.id, title: i.title, channel: i.channel || "", duration: i.duration || 0, src: i.src || "yt", key: i.key || "" };
     let paused = false;
     try {
-      paused = isNcn(state.current) ? !els.paused.hidden : (playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING);
-    } catch { /* ignore */ }
-    return { t: 'state', current: pick(state.current), queue: state.queue.map(pick), paused, nick: ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $('#ncnStatus').textContent : '' };
+      paused = isNcn(state.current) ? !els.paused.hidden : playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING;
+    } catch (e) {
+    }
+    return { t: "state", current: pick(state.current), queue: state.queue.map(pick), paused, nick: ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $("#ncnStatus").textContent : "" };
   }
   function broadcast() {
     if (!remote.conns || !remote.conns.size) return;
     const m = stateMsg();
-    for (const c of remote.conns) { try { c.send(m); } catch { /* ignore */ } }
+    for (const c of remote.conns) {
+      try {
+        c.send(m);
+      } catch (e) {
+      }
+    }
   }
   function handleRemote(d, conn) {
-    if (!d || typeof d !== 'object') return;
-    if (d.t === 'ncnSearch') {
-      const res = ncn.lib ? ncn.lib.search(String(d.q || '').slice(0, 100), 30).map(s => ({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k })) : [];
-      try { conn && conn.send({ t: 'ncnResults', rid: d.rid, results: res }); } catch { /* ignore */ }
+    if (!d || typeof d !== "object") return;
+    if (d.t === "ncnSearch") {
+      const res = ncn.lib ? ncn.lib.search(String(d.q || "").slice(0, 100), 30).map((s) => ({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k })) : [];
+      try {
+        conn && conn.send({ t: "ncnResults", rid: d.rid, results: res });
+      } catch (e) {
+      }
       return;
     }
-    if (d.t === 'add' && d.song && /^ncn:/.test(d.song.id)) {
+    if (d.t === "add" && d.song && /^ncn:/.test(d.song.id)) {
       const s = ncn.lib && ncn.lib.get(String(d.song.id).slice(4));
-      if (s) enqueue({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k, fromRemote: true }, !!d.now);
+      if (s) enqueue({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k, fromRemote: true }, !!d.now);
       return;
     }
-    if (d.t === 'key') { ncnKey(d.d > 0 ? 1 : -1); return; }
-    if (d.t === 'melody') { ncnMelody(); return; }
-    if (d.t === 'add' && d.song && /^[\w-]{11}$/.test(d.song.id)) {
+    if (d.t === "key") {
+      ncnKey(d.d > 0 ? 1 : -1);
+      return;
+    }
+    if (d.t === "melody") {
+      ncnMelody();
+      return;
+    }
+    if (d.t === "add" && d.song && /^[\w-]{11}$/.test(d.song.id)) {
       const song = {
-        id: d.song.id, title: String(d.song.title || d.song.id).slice(0, 200),
-        channel: String(d.song.channel || '').slice(0, 100), duration: +d.song.duration || 0,
-        thumb: `https://i.ytimg.com/vi/${d.song.id}/mqdefault.jpg`,
+        id: d.song.id,
+        title: String(d.song.title || d.song.id).slice(0, 200),
+        channel: String(d.song.channel || "").slice(0, 100),
+        duration: +d.song.duration || 0,
+        thumb: "https://i.ytimg.com/vi/".concat(d.song.id, "/mqdefault.jpg")
       };
       enqueue(song, !!d.now);
-    } else if (d.t === 'remove') {
-      const i = state.queue.findIndex(q => q.id === d.id);
-      if (i >= 0) { const [r] = state.queue.splice(i, 1); saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
-    } else if (d.t === 'pause') togglePause();
-    else if (d.t === 'next') skip();
-    else if (d.t === 'sync') broadcast();
+    } else if (d.t === "remove") {
+      const i = state.queue.findIndex((q) => q.id === d.id);
+      if (i >= 0) {
+        const [r] = state.queue.splice(i, 1);
+        saveQueue();
+        renderQueue();
+        updateNextbar();
+        osd("🗑 ลบออกจากคิว: " + r.title);
+      }
+    } else if (d.t === "pause") togglePause();
+    else if (d.t === "next") skip();
+    else if (d.t === "sync") broadcast();
   }
-
-  // ---------- เริ่มต้น ----------
-  renderQueue(); updateNextbar(); focusCatcher();
+  renderQueue();
+  updateNextbar();
+  focusCatcher();
   startRemote();
   renderNcnOpt();
-  ncnLib().then(l => { renderNcnOpt(); if (l && !els.search.hidden) searchLocal(els.q.value.trim()); }).catch(e => console.warn('ncn', e));
+  ncnLib().then((l) => {
+    renderNcnOpt();
+    if (l && !els.search.hidden) searchLocal(els.q.value.trim());
+  }).catch((e) => console.warn("ncn", e));
   if (!apiKey() && !searchUrl()) setTimeout(openSettings, 300);
-  else if (state.queue.length) osd(`มีเพลงค้างในคิว ${state.queue.length} เพลง — กด Space เพื่อเริ่ม`, 4000);
+  else if (state.queue.length) osd("มีเพลงค้างในคิว ".concat(state.queue.length, " เพลง — กด Space เพื่อเริ่ม"), 4e3);
 })();
