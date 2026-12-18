@@ -52,10 +52,76 @@
   }
   $("#app").hidden = false;
   let peer = null, conn = null, retryTimer = null, last = { current: null, queue: [], paused: false };
+  let mode = null, ws = null, tvOn = false, wsPing = 0;
+  const RELAY = () => (CFG.searchUrl || "").replace(/\/+$/, "");
+  const isOpen = () => mode === "relay" ? !!(ws && ws.readyState === 1 && tvOn) : !!(conn && conn.open);
+  const okMsg = () => status("✅ เชื่อมต่อจอเล่นแล้ว · ห้อง " + room, "ok");
+  const noTv = () => status("⚠ ไม่พบจอเล่นห้อง " + room + " — เปิดหน้าเว็บที่จอเล่นไว้หรือยัง? (จะต่อให้เองเมื่อจอเล่นเปิด)", "err");
   function connect() {
     clearTimeout(retryTimer);
+    if (isOpen()) return;
+    if (mode !== "peer" && RELAY() && window.WebSocket) connectRelay();
+    else connectPeer();
+  }
+  function connectRelay() {
+    if (ws && (ws.readyState === 0 || ws.readyState === 1)) return;
+    status("⏳ กำลังเชื่อมต่อจอเล่น ห้อง " + room + "…");
+    let opened = false;
+    const sock = new WebSocket(RELAY().replace(/^http/, "ws") + "/room/" + room + "?role=remote");
+    ws = sock;
+    sock.onopen = () => {
+      opened = true;
+      mode = "relay";
+      clearInterval(wsPing);
+      wsPing = setInterval(() => {
+        try {
+          sock.send("ping");
+        } catch (e) {
+        }
+      }, 25e3);
+    };
+    sock.onmessage = (e) => {
+      if (e.data === "pong") return;
+      let d;
+      try {
+        d = JSON.parse(e.data);
+      } catch (err) {
+        return;
+      }
+      if (d.t === "tv") {
+        tvOn = !!d.on;
+        if (tvOn) {
+          okMsg();
+          rawSend({ t: "sync" });
+        } else noTv();
+        return;
+      }
+      if (d.t === "state" && !tvOn) {
+        tvOn = true;
+        okMsg();
+      }
+      onState(d);
+    };
+    sock.onclose = () => {
+      clearInterval(wsPing);
+      tvOn = false;
+      if (ws !== sock) return;
+      if (!opened && mode !== "relay") {
+        mode = "peer";
+        connectPeer();
+        return;
+      }
+      status("⚠ ขาดการเชื่อมต่อ — กำลังต่อใหม่…", "err");
+      retryTimer = setTimeout(connect, 3e3);
+    };
+  }
+  function connectPeer() {
     if (conn && conn.open) return;
     status("⏳ กำลังเชื่อมต่อจอเล่น ห้อง " + room + "…");
+    if (!window.Peer) {
+      status("⚠ เบราว์เซอร์นี้เชื่อมต่อไม่ได้", "err");
+      return;
+    }
     if (!peer || peer.destroyed) {
       peer = new Peer();
       peer.on("open", openConn);
@@ -66,7 +132,8 @@
         }
       });
       peer.on("error", (e) => {
-        status(e.type === "peer-unavailable" ? "⚠ ไม่พบจอเล่นห้อง " + room + " — เปิดหน้าเว็บที่จอเล่นไว้หรือยัง? (จะลองใหม่อัตโนมัติ)" : "⚠ เชื่อมต่อไม่ได้ (" + e.type + ") — กำลังลองใหม่", "err");
+        if (e.type === "peer-unavailable") noTv();
+        else status("⚠ เชื่อมต่อไม่ได้ (" + e.type + ") — กำลังลองใหม่", "err");
         retry();
       });
     } else if (peer.open) openConn();
@@ -74,7 +141,7 @@
   function openConn() {
     conn = peer.connect(PEER_PREFIX + room, { reliable: true });
     conn.on("open", () => {
-      status("✅ เชื่อมต่อจอเล่นแล้ว · ห้อง " + room, "ok");
+      okMsg();
       conn.send({ t: "sync" });
     });
     conn.on("data", onState);
@@ -89,11 +156,16 @@
     retryTimer = setTimeout(connect, 3e3);
   }
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden && !(conn && conn.open)) connect();
+    if (!document.hidden && !isOpen()) connect();
   });
+  function rawSend(m) {
+    if (mode === "relay") {
+      if (ws && ws.readyState === 1) ws.send(JSON.stringify(m));
+    } else if (conn && conn.open) conn.send(m);
+  }
   function send(m) {
-    if (conn && conn.open) {
-      conn.send(m);
+    if (isOpen()) {
+      rawSend(m);
       return true;
     }
     toast("ยังไม่ได้เชื่อมต่อจอเล่น");
@@ -135,11 +207,11 @@
   let ridSeq = 0;
   const pending = /* @__PURE__ */ new Map();
   function searchNick(q) {
-    if (!(conn && conn.open) || !last.nick) return Promise.resolve([]);
+    if (!isOpen() || !last.nick) return Promise.resolve([]);
     const rid = ++ridSeq;
     return new Promise((res) => {
       pending.set(rid, res);
-      conn.send({ t: "ncnSearch", q, rid });
+      rawSend({ t: "ncnSearch", q, rid });
       setTimeout(() => {
         if (pending.has(rid)) {
           pending.delete(rid);

@@ -49,6 +49,19 @@ repo นี้มีให้ 2 แบบ
 - มือถือเชื่อมกับจอเล่นโดยตรงผ่าน WebRTC (ใช้ตัวจับคู่ฟรีของ PeerJS) ไม่ต้องตั้งค่าอะไรเพิ่ม และจอเล่นต้องเปิดหน้าเว็บค้างไว้
 - รหัสห้องจะเหมือนเดิมทุกครั้งที่เปิดเครื่องเดิม
 
+### ตัวกลางรีโมต (สำหรับทีวี) — อัปเดต Worker ด้วย wrangler
+ทีวีบางรุ่นไม่รองรับ WebRTC มือถือจึงต่อทีวีตรง ๆ ไม่ได้ Worker เวอร์ชันใหม่ (`worker/`) มีตัวกลางส่งข้อความ (Durable Object + WebSocket, ใช้ฟรีได้)
+ติดตั้ง (ต้องมี Node.js) — เปิด Command Prompt **แบบปกติ (ไม่ใช่ Administrator)**:
+```
+cd /d <โฟลเดอร์โปรเจกต์>\worker
+npx wrangler login
+npx wrangler deploy
+```
+- `wrangler login` จะเปิดเบราว์เซอร์ให้กด Allow
+- ถ้า deploy ถามว่าจะทับโค้ดที่แก้ในหน้าเว็บ Cloudflare ไหม ตอบ `y`
+- ทดสอบ: เปิด `https://karaoke-search.<ชื่อบัญชี>.workers.dev/` ต้องเห็น `"relay":true`
+- หน้าเว็บจะใช้ตัวกลางนี้เองอัตโนมัติ (ถ้า Worker ยังเป็นตัวเก่า จะใช้ WebRTC แบบเดิม)
+
 ### ตัวกลางค้นหาบน Cloudflare Workers (แนะนำ: ไม่ต้องใช้ API key ค้นได้ 100,000 ครั้งต่อวัน)
 1. เข้า https://dash.cloudflare.com แล้วไปที่ **Workers & Pages** → **Create** → **Create Worker** (Start with Hello World)
 2. ตั้งชื่อ เช่น `karaoke-search` แล้วกด **Deploy**

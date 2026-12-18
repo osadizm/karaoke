@@ -693,7 +693,7 @@
 
   // ---------- รีโมตมือถือ (มือถือเชื่อมกับจอเล่นโดยตรงผ่าน WebRTC / PeerJS) ----------
   const PEER_PREFIX = 'osk-karaoke-';
-  const remote = { peer: null, conns: new Set(), code: store.get('karaoke.web.room', null), tries: 0, online: false, showUntil: 0 };
+  const remote = { peer: null, conns: new Set(), code: store.get('karaoke.web.room', null), tries: 0, online: false, showUntil: 0, relay: null, relayOn: false, relayN: 0, relayStarted: false };
   const remoteBox = $('#remoteBox');
 
   function remoteUrl() {
@@ -709,23 +709,59 @@
     } catch (e) { console.warn(e); }
   }
   function remoteStatus() {
-    const n = remote.conns.size;
-    $('#remoteStatus').textContent = !remote.online ? '⏳ กำลังเชื่อมต่อระบบรีโมต…'
+    const n = remote.conns.size + remote.relayN;
+    $('#remoteStatus').textContent = !(remote.online || remote.relayOn) ? '⏳ กำลังเชื่อมต่อระบบรีโมต…'
       : n ? `✅ มีมือถือเชื่อมต่ออยู่ ${n} เครื่อง` : 'พร้อมให้มือถือเชื่อมต่อ';
   }
   function showRemoteFor(ms) { remote.showUntil = Date.now() + ms; updateRemoteBox(); }
   function updateRemoteBox() {
     // แสดงตอนหน้ารอ / ตอนเปิดช่องค้นหา / ตอนกด F9 หรือ 📱 — ระหว่างร้องจะซ่อนไม่ให้บังเนื้อเพลง
-    const show = !!window.Peer && !!remote.code &&
+    const show = (!!window.Peer || !!searchUrl()) && !!remote.code &&
       (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
     remoteBox.hidden = !show;
   }
   setInterval(updateRemoteBox, 1000);
 
+  // ตัวกลางผ่าน Cloudflare Worker (WebSocket) — ใช้ได้กับทีวีที่ไม่รองรับ WebRTC
+  function relaySend(m) {
+    const ws = remote.relay;
+    if (ws && ws.readyState === 1) { try { ws.send(JSON.stringify(m)); } catch (e) { /* ignore */ } }
+  }
+  function startRelay() {
+    if (remote.relayStarted || !searchUrl() || !window.WebSocket) return;
+    remote.relayStarted = true;
+    let ping = 0;
+    const open = () => {
+      const ws = new WebSocket(searchUrl().replace(/^http/, 'ws') + '/room/' + remote.code + '?role=tv');
+      remote.relay = ws;
+      ws.onopen = () => {
+        remote.relayOn = true; remoteStatus(); relaySend(stateMsg());
+        clearInterval(ping); ping = setInterval(() => { try { ws.send('ping'); } catch (e) { /* ignore */ } }, 25000);
+      };
+      ws.onmessage = e => {
+        if (e.data === 'pong') return;
+        let d; try { d = JSON.parse(e.data); } catch (err) { return; }
+        if (d.t === 'peers') {
+          if (d.n > remote.relayN) osd('📱 มือถือเชื่อมต่อแล้ว');
+          remote.relayN = d.n; remoteStatus(); return;
+        }
+        const from = d.from;
+        handleRemote(d, { send: x => relaySend(Object.assign({ to: from }, x)) });
+      };
+      ws.onclose = () => {
+        clearInterval(ping);
+        if (remote.relay === ws) { remote.relayOn = false; remote.relayN = 0; remoteStatus(); }
+        setTimeout(open, 3000);
+      };
+    };
+    open();
+  }
+
   function startRemote() {
-    if (!window.Peer) { console.warn('PeerJS not loaded — remote disabled'); return; }
     if (!remote.code) { remote.code = String(10000 + Math.floor(Math.random() * 90000)); store.set('karaoke.web.room', remote.code); }
     drawQr(); remoteStatus(); updateRemoteBox();
+    startRelay();
+    if (!window.Peer) { console.warn('PeerJS not loaded'); return; }
     const peer = new Peer(PEER_PREFIX + remote.code);
     remote.peer = peer;
     peer.on('open', () => { remote.online = true; remote.tries = 0; remoteStatus(); });
@@ -734,7 +770,7 @@
       if (err.type === 'unavailable-id') {
         // รหัสเดิมยังค้างอยู่ (เช่น เพิ่งรีเฟรช) → รอแล้วลองใหม่ ถ้ายังไม่ได้ค่อยเปลี่ยนรหัส
         peer.destroy();
-        if (++remote.tries > 4) { remote.code = null; store.set('karaoke.web.room', null); remote.tries = 0; }
+        if (++remote.tries > 4) { remote.code = null; store.set('karaoke.web.room', null); remote.tries = 0; if (remote.relay) remote.relay.close(); }
         setTimeout(startRemote, 3000);
       } else if (['network', 'server-error', 'socket-error', 'socket-closed'].includes(err.type)) {
         remote.online = false; remoteStatus();
@@ -758,7 +794,9 @@
     return { t: 'state', current: pick(state.current), queue: state.queue.map(pick), paused, nick: ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $('#ncnStatus').textContent : '' };
   }
   function broadcast() {
-    if (!remote.conns || !remote.conns.size) return;
+    if (!remote.conns) return;
+    if (remote.relayOn) relaySend(stateMsg());
+    if (!remote.conns.size) return;
     const m = stateMsg();
     for (const c of remote.conns) { try { c.send(m); } catch { /* ignore */ } }
   }
