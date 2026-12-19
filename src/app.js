@@ -7,7 +7,13 @@
   const QS = new URLSearchParams(location.search);
   const CAST_RX = QS.get('cast') === '1';
   const isTV = /Tizen|SMART-TV|SmartTV|Web0S|NetCast|HbbTV|BRAVIA|AFT|CrKey/i.test(navigator.userAgent);
-  const $ = s => document.querySelector(s);
+  // ถ้าหาองค์ประกอบในหน้าไม่เจอ (เช่น index.html ยังเป็นเวอร์ชันเก่า) ใช้ตัวสำรองที่มองไม่เห็นแทน หน้าเว็บจะได้ไม่พังทั้งหน้า
+  const $ = s => {
+    const el = document.querySelector(s);
+    if (el) return el;
+    console.warn('ไม่พบองค์ประกอบ ' + s + ' — index.html อาจยังเป็นเวอร์ชันเก่า');
+    return document.createElement('div');
+  };
   const els = {
     idle: $('#idle'), nowbar: $('#nowbar'), nextbar: $('#nextbar'), paused: $('#pausedBadge'), osd: $('#osd'),
     search: $('#search'), q: $('#q'), searching: $('#searching'), results: $('#results'),
