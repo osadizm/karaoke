@@ -35,6 +35,11 @@
       <div class="ln l1"></div>
     </div>
   </div>
+  <!-- ระหว่างแคสต์: หน้าคอมกลายเป็นรีโมต -->
+  <div id="castPanel" hidden>
+    <div class="cast-head">📺 กำลังแคสต์ไปที่ทีวี — ใช้หน้านี้หรือมือถือจองเพลงได้ <button id="castStop" class="tbtn">⏹ หยุดแคสต์</button></div>
+    <iframe id="castFrame" title="รีโมต"></iframe>
+  </div>
   <div id="ncnPerm" hidden>🎹 กด <b>Enter</b> (หรือแตะที่นี่) เพื่ออนุญาตให้อ่านโฟลเดอร์เพลง Nick Karaoke</div>
   <!-- ช่องรับพิมพ์ที่มองไม่เห็น: รับตัวอักษรตลอดเวลา (รองรับ IME / แป้นภาษาไทย) -->
   <input id="catch" autocomplete="off" aria-hidden="true" tabindex="-1">
@@ -44,6 +49,7 @@
     <div class="hint">พิมพ์ชื่อเพลงได้เลย แล้วกด <b>Enter</b> เพื่อจองเพลง</div>
     <div class="hint small">กด <b>F1</b> ดูปุ่มลัดทั้งหมด · <b>F3</b> ตั้งค่า API key</div>
     <pre id="jserr"></pre>
+    <button id="castIdleBtn" class="tbtn ncnidle" hidden>📺 แคสต์ไปทีวี (Chromecast) · F7</button>
     <button id="ncnIdleBtn" class="tbtn ncnidle" hidden>🎹 เชื่อมคลังเพลง Nick Karaoke ในเครื่อง (F8)</button>
   </div>
 
@@ -59,6 +65,7 @@
     <button id="tbNext" class="tbtn" title="เพลงถัดไป">⏭</button>
     <button id="tbRemote" class="tbtn" title="แสดง QR รีโมต">📱</button>
     <button id="tbFull" class="tbtn" title="เต็มหน้าจอ" hidden>⛶</button>
+    <button id="tbCast" class="tbtn" title="แคสต์ไป Chromecast" hidden>📺</button>
     <button id="tbMelody" class="tbtn ncnonly" title="เปิด/ปิดทำนองนำ">🎤</button>
     <button id="tbKeyUp" class="tbtn ncnonly" title="ขึ้นคีย์">♯</button>
     <button id="tbKeyDown" class="tbtn ncnonly" title="ลงคีย์">♭</button>
@@ -114,6 +121,7 @@
         <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
         <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
         <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
+        <tr><td>F7</td><td>แคสต์ไปทีวีผ่าน Chromecast (Chrome บนคอม)</td></tr>
         <tr><td>F9</td><td>แสดง QR code ให้มือถือสแกนเป็นรีโมตจองเพลง</td></tr>
         <tr><td>F8 หรือ F10</td><td>เชื่อม / อัปเดตคลังเพลง Nick Karaoke ในเครื่อง (Shift+F8 เปลี่ยนโฟลเดอร์)</td></tr>
         <tr><td>Tab (เพลง Nick)</td><td>เปิด / ปิดทำนองนำ (เสียงเครื่องดนตรีที่เล่นทำนองร้อง)</td></tr>

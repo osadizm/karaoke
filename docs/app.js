@@ -21,6 +21,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
 (() => {
   "use strict";
   const dynImport = (p) => window.__dynImport ? window.__dynImport(p) : Promise.reject(new Error("เบราว์เซอร์นี้ไม่รองรับ"));
+  const QS = new URLSearchParams(location.search);
+  const CAST_RX = QS.get("cast") === "1";
   const isTV = /Tizen|SMART-TV|SmartTV|Web0S|NetCast|HbbTV|BRAVIA|AFT|CrKey/i.test(navigator.userAgent);
   const $ = (s) => document.querySelector(s);
   const els = {
@@ -73,7 +75,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const apiKey = () => settings.apiKey || CFG.apiKey || "";
   const searchUrl = () => (CFG.searchUrl || "").replace(/\/+$/, "");
   const state = {
-    queue: store.get("karaoke.web.queue", []),
+    queue: CAST_RX ? [] : store.get("karaoke.web.queue", []),
     history: store.get("karaoke.web.history", []),
     // เพลงที่เคยจอง — ค้นได้ทันทีโดยไม่เสียโควตา
     current: null,
@@ -84,7 +86,9 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     searchSeq: 0,
     lastSearched: ""
   };
-  const saveQueue = () => store.set("karaoke.web.queue", state.queue);
+  const saveQueue = () => {
+    if (!CAST_RX) store.set("karaoke.web.queue", state.queue);
+  };
   function remember(item) {
     state.history = [item, ...state.history.filter((h) => h.id !== item.id)].slice(0, 500);
     store.set("karaoke.web.history", state.history);
@@ -300,6 +304,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     $("#ncnStatus").textContent = "กำลังเตรียมเพลง…";
     try {
       let files = ncn.files.get(item.id);
+      if (!files && CAST_RX) {
+        const r = await castAsk({ t: "ncnRead", id: item.id });
+        files = { mid: b64ToBuf(r.mid), lyr: b64ToBuf(r.lyr), cur: b64ToBuf(r.cur) };
+      }
       if (!files) {
         const lib = await ncnLib();
         if (!lib || !lib.root) throw new Error("ยังไม่ได้เชื่อมคลังเพลง Nick ในเครื่องนี้ (กด F10)");
@@ -707,6 +715,11 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       showRemoteFor(2e4);
       return;
     }
+    if (k === "F7") {
+      e.preventDefault();
+      startCast();
+      return;
+    }
     if (k === "F10" || k === "F8") {
       e.preventDefault();
       connectNcn(e.shiftKey);
@@ -943,7 +956,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   if (ncnOpt) ncnOpt.addEventListener("click", () => connectNcn(false));
   const ncnIdleBtn = $("#ncnIdleBtn");
   if (ncnIdleBtn) {
-    ncnIdleBtn.hidden = !NCN_OK;
+    ncnIdleBtn.hidden = !NCN_OK || CAST_RX;
     ncnIdleBtn.addEventListener("click", () => connectNcn(false));
   }
   $("#tbRemote").addEventListener("click", () => showRemoteFor(2e4));
@@ -985,7 +998,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }, { passive: true });
   wake();
   const PEER_PREFIX = "osk-karaoke-";
-  const remote = { peer: null, conns: /* @__PURE__ */ new Set(), code: store.get("karaoke.web.room", null), tries: 0, online: false, showUntil: 0, relay: null, relayOn: false, relayN: 0, relayStarted: false };
+  const remote = { peer: null, conns: /* @__PURE__ */ new Set(), code: CAST_RX ? (QS.get("room") || "").replace(/\D/g, "") || null : store.get("karaoke.web.room", null), disabled: false, tries: 0, online: false, showUntil: 0, relay: null, relayOn: false, relayN: 0, relayStarted: false };
   const remoteBox = $("#remoteBox");
   function remoteUrl() {
     const base = location.href.replace(/[#?].*$/, "").replace(/index\.html$/, "");
@@ -1012,7 +1025,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     updateRemoteBox();
   }
   function updateRemoteBox() {
-    const show = (!!window.Peer || !!searchUrl()) && !!remote.code && (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
+    const show = !remote.disabled && (!!window.Peer || !!searchUrl()) && !!remote.code && (!els.idle.hidden || !els.search.hidden || Date.now() < remote.showUntil);
     remoteBox.hidden = !show;
   }
   setInterval(updateRemoteBox, 1e3);
@@ -1063,6 +1076,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       };
       ws.onclose = () => {
         clearInterval(ping);
+        if (remote.disabled) return;
         if (remote.relay === ws) {
           remote.relayOn = false;
           remote.relayN = 0;
@@ -1097,7 +1111,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       remote.online = false;
       remoteStatus();
       setTimeout(() => {
-        if (!peer.destroyed) peer.reconnect();
+        if (!peer.destroyed && !remote.disabled) peer.reconnect();
       }, 2e3);
     });
     peer.on("error", (err) => {
@@ -1109,7 +1123,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           remote.tries = 0;
           if (remote.relay) remote.relay.close();
         }
-        setTimeout(startRemote, 3e3);
+        if (!remote.disabled) setTimeout(startRemote, 3e3);
       } else if (["network", "server-error", "socket-error", "socket-closed"].includes(err.type)) {
         remote.online = false;
         remoteStatus();
@@ -1141,7 +1155,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       paused = isNcn(state.current) ? !els.paused.hidden : playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING;
     } catch (e) {
     }
-    return { t: "state", current: pick(state.current), queue: state.queue.map(pick), paused, nick: ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $("#ncnStatus").textContent : "" };
+    return { t: "state", current: pick(state.current), queue: state.queue.map(pick), paused, nick: CAST_RX ? cast.nick : ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $("#ncnStatus").textContent : "" };
   }
   function broadcast() {
     if (!remote.conns) return;
@@ -1157,6 +1171,25 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function handleRemote(d, conn) {
     if (!d || typeof d !== "object") return;
+    if (d.t === "ncnSearch" && CAST_RX) {
+      castAsk({ t: "ncnSearch", q: String(d.q || "").slice(0, 100) }).then((r) => {
+        try {
+          conn && conn.send({ t: "ncnResults", rid: d.rid, results: r.results || [] });
+        } catch (e) {
+        }
+      }).catch(() => {
+        try {
+          conn && conn.send({ t: "ncnResults", rid: d.rid, results: [] });
+        } catch (e) {
+        }
+      });
+      return;
+    }
+    if (d.t === "add" && d.song && /^ncn:/.test(d.song.id) && CAST_RX) {
+      const g = d.song;
+      enqueue({ id: String(g.id).slice(0, 160), src: "ncn", title: String(g.title || "").slice(0, 200), channel: String(g.channel || "").slice(0, 100), key: String(g.key || "").slice(0, 8), fromRemote: true }, !!d.now);
+      return;
+    }
     if (d.t === "ncnSearch") {
       const res = ncn.lib ? ncn.lib.search(String(d.q || "").slice(0, 100), 30).map((s) => ({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k })) : [];
       try {
@@ -1204,6 +1237,210 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     else if (d.t === "next") skip();
     else if (d.t === "sync") broadcast();
   }
+  const cast = { conn: null, ctrl: null, pend: /* @__PURE__ */ new Map(), seq: 0, nick: 0, handed: false };
+  function bufToB64(buf) {
+    const u = new Uint8Array(buf);
+    let s = "";
+    for (let i = 0; i < u.length; i += 32768) s += String.fromCharCode.apply(null, u.subarray(i, i + 32768));
+    return btoa(s);
+  }
+  function b64ToBuf(b64) {
+    const s = atob(b64 || ""), u = new Uint8Array(s.length);
+    for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i);
+    return u.buffer;
+  }
+  function castSend(c, m) {
+    try {
+      if (c && c.state === "connected") c.send(JSON.stringify(m));
+    } catch (e) {
+    }
+  }
+  function castAsk(m) {
+    return new Promise((res, rej) => {
+      if (!cast.conn) return rej(new Error("ยังไม่ได้เชื่อมกับคอม"));
+      const id = ++cast.seq;
+      cast.pend.set(id, { res, rej });
+      castSend(cast.conn, Object.assign({ rid: id }, m));
+      setTimeout(() => {
+        if (cast.pend.has(id)) {
+          cast.pend.delete(id);
+          rej(new Error("คอมไม่ตอบ (กด Enter ที่คอมถ้ามีข้อความขออนุญาต)"));
+        }
+      }, 3e4);
+    });
+  }
+  if (CAST_RX) {
+    document.body.classList.add("castrx");
+    const use = (c) => {
+      cast.conn = c;
+      c.onmessage = (e) => {
+        let d;
+        try {
+          d = JSON.parse(e.data);
+        } catch (x) {
+          return;
+        }
+        if (d.re) {
+          const p = cast.pend.get(d.re);
+          if (p) {
+            cast.pend.delete(d.re);
+            d.error ? p.rej(new Error(d.error)) : p.res(d);
+          }
+          return;
+        }
+        if (d.t === "handoff") {
+          cast.nick = d.nick || 0;
+          (d.items || []).forEach((it) => {
+            if (it && it.id) state.queue.push(it);
+          });
+          renderQueue();
+          updateNextbar();
+          if (!state.current && state.queue.length) playNext();
+          return;
+        }
+        if (d.t === "giveback") {
+          castSend(c, { re: d.rid, items: (state.current ? [state.current] : []).concat(state.queue) });
+          return;
+        }
+        handleRemote(d, null);
+      };
+      castSend(c, { t: "ready" });
+    };
+    if (navigator.presentation && navigator.presentation.receiver) {
+      navigator.presentation.receiver.connectionList.then((list) => {
+        list.connections.forEach(use);
+        list.onconnectionavailable = (e) => use(e.connection);
+      });
+    }
+  }
+  const CAST_OK = !CAST_RX && "PresentationRequest" in window && window.isSecureContext;
+  function startCast() {
+    if (!CAST_OK) return osd("เบราว์เซอร์นี้แคสต์จากปุ่มไม่ได้ — ใช้ Chrome บนคอม หรือเมนู ⋮ → แคสต์", 4e3);
+    if (!remote.code) return osd("รอสักครู่ ระบบรีโมตยังไม่พร้อม", 2e3);
+    const url = location.href.replace(/[?#].*$/, "") + "?cast=1&room=" + remote.code;
+    let req;
+    try {
+      req = new PresentationRequest([url]);
+    } catch (e) {
+      return osd("แคสต์ไม่ได้: " + e.message, 4e3);
+    }
+    req.start().then(beginCastControl).catch((e) => {
+      if (e.name === "NotFoundError") osd("ไม่พบ Chromecast — ต้องอยู่ Wi-Fi เดียวกับคอม", 4e3);
+      else if (e.name !== "AbortError" && e.name !== "NotAllowedError") osd("แคสต์ไม่สำเร็จ: " + e.message, 4e3);
+    });
+  }
+  function beginCastControl(c) {
+    cast.ctrl = c;
+    cast.handed = false;
+    osd("📺 กำลังเปิดบนทีวี…", 8e3);
+    c.onmessage = (e) => onCtrlMsg(e, c);
+    c.onterminate = () => endCast(false);
+    c.onclose = () => {
+      if (c.state === "terminated") endCast(false);
+    };
+  }
+  function handoff(c) {
+    if (cast.handed) return;
+    cast.handed = true;
+    const items = (state.current ? [state.current] : []).concat(state.queue);
+    state.current = null;
+    state.queue = [];
+    saveQueue();
+    if (playerReady) {
+      try {
+        player.stopVideo();
+      } catch (e) {
+      }
+    }
+    stopNcn();
+    els.paused.hidden = true;
+    remote.disabled = true;
+    try {
+      if (remote.relay) remote.relay.close();
+    } catch (e) {
+    }
+    try {
+      if (remote.peer) remote.peer.destroy();
+    } catch (e) {
+    }
+    remote.conns.clear();
+    updateRemoteBox();
+    castSend(c, { t: "handoff", items, nick: ncn.lib ? ncn.lib.index.length : 0 });
+    showCastPanel();
+  }
+  async function onCtrlMsg(e, c) {
+    let d;
+    try {
+      d = JSON.parse(e.data);
+    } catch (x) {
+      return;
+    }
+    if (d.t === "ready") {
+      handoff(c);
+      return;
+    }
+    if (d.re) {
+      const p = cast.pend.get(d.re);
+      if (p) {
+        cast.pend.delete(d.re);
+        p.res(d);
+      }
+      return;
+    }
+    if (d.t === "ncnSearch") {
+      const results = ncn.lib ? ncn.lib.search(d.q || "", 30).map((x) => ({ id: "ncn:" + x.id, src: "ncn", title: x.t, channel: x.a, key: x.k })) : [];
+      castSend(c, { re: d.rid, results });
+    } else if (d.t === "ncnRead") {
+      try {
+        const lib = await ncnLib();
+        if (!lib || !lib.root) throw new Error("คอมยังไม่ได้เชื่อมคลังเพลง Nick");
+        if (!await lib.ensurePermission(false)) {
+          await askNcnPermission();
+        }
+        const f = await lib.read(String(d.id).slice(4));
+        castSend(c, { re: d.rid, mid: bufToB64(f.mid), lyr: bufToB64(f.lyr), cur: bufToB64(f.cur) });
+      } catch (err) {
+        castSend(c, { re: d.rid, error: err.message });
+      }
+    }
+  }
+  function showCastPanel() {
+    const box = $("#castPanel");
+    $("#castFrame").src = "remote.html?room=" + remote.code + "&embed=1";
+    box.hidden = false;
+  }
+  async function endCast(stopNow) {
+    const c = cast.ctrl;
+    if (stopNow && c) {
+      try {
+        const id = ++cast.seq;
+        const got = await new Promise((res) => {
+          cast.pend.set(id, { res });
+          castSend(c, { t: "giveback", rid: id });
+          setTimeout(() => res(null), 2500);
+        });
+        if (got && got.items) {
+          state.queue = got.items;
+          saveQueue();
+        }
+      } catch (e) {
+      }
+      try {
+        c.terminate();
+      } catch (e) {
+      }
+    }
+    cast.ctrl = null;
+    location.reload();
+  }
+  $("#castStop").addEventListener("click", () => endCast(true));
+  const tbCast = $("#tbCast"), castIdleBtn = $("#castIdleBtn");
+  [tbCast, castIdleBtn].forEach((b) => {
+    if (b) {
+      b.hidden = !CAST_OK;
+      b.addEventListener("click", startCast);
+    }
+  });
   renderQueue();
   updateNextbar();
   focusCatcher();

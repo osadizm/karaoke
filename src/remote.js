@@ -209,7 +209,7 @@
     const b = e.target.closest('button'); if (!b) return;
     const r = results[+b.dataset.i]; if (!r) return;
     const now = b.classList.contains('now');
-    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src }, now })) {
+    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src, key: r.key || '' }, now })) {
       toast(now ? '▶ เล่นทันที: ' + r.title : `✔ จองแล้ว (คิวที่ ${last.queue.length + 1})`);
     }
   });
