@@ -203,7 +203,9 @@
   const searchUrl = (CFG.searchUrl || "").replace(/\/+$/, "");
   $("#suffix").checked = store.get("karaoke.remote.suffix", true);
   $("#suffix").onchange = () => store.set("karaoke.remote.suffix", $("#suffix").checked);
-  let results = [];
+  let results = [], sel = 0, lastQ = null;
+  const EMBED = new URLSearchParams(location.search).get("embed") === "1";
+  const fineKb = EMBED || window.matchMedia && matchMedia("(pointer: fine)").matches;
   let ridSeq = 0;
   const pending = /* @__PURE__ */ new Map();
   function searchNick(q) {
@@ -227,12 +229,17 @@
       r(d.results || []);
     }
   }
-  $("#form").addEventListener("submit", async (e) => {
+  $("#form").addEventListener("submit", (e) => {
     e.preventDefault();
+    doSearch();
+  });
+  async function doSearch() {
     let q = $("#q").value.trim();
     if (!q) return;
+    lastQ = q;
+    sel = 0;
     const nickP = searchNick(q);
-    $("#q").blur();
+    if (!fineKb) $("#q").blur();
     if ($("#suffix").checked && !/karaoke|คาราโอเกะ/i.test(q)) q += " karaoke";
     $("#resultsTitle").hidden = false;
     $("#results").innerHTML = '<div class="empty">กำลังค้นหา…</div>';
@@ -240,7 +247,7 @@
     results = nick.concat(yt.r || []);
     if (results.length || !yt.err) renderResults();
     else $("#results").innerHTML = '<div class="empty">⚠ '.concat(esc(yt.err.message), "</div>");
-  });
+  }
   async function search(q) {
     if (searchUrl) {
       try {
@@ -263,18 +270,102 @@
     }));
   }
   function renderResults() {
-    $("#results").innerHTML = results.length ? results.map((r, i) => "\n      <li>\n        ".concat(r.src === "ncn" ? '<div class="nthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="https://i.ytimg.com/vi/'.concat(esc(r.id), '/mqdefault.jpg" alt="" loading="lazy">'), '\n        <div class="info"><div class="t">').concat(esc(r.title), '</div><div class="m">').concat(r.src === "ncn" ? '<span class="nb">Nick</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "", '</div></div>\n        <div class="acts">\n          <button class="add" data-i="').concat(i, '">+ จอง</button>\n          <button class="now" data-i="').concat(i, '">▶ เลย</button>\n        </div>\n      </li>')).join("") : '<div class="empty">ไม่พบเพลง</div>';
+    $("#results").innerHTML = results.length ? results.map((r, i) => '\n      <li class="'.concat(i === sel ? "sel" : "", '">\n        ').concat(r.src === "ncn" ? '<div class="nthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="https://i.ytimg.com/vi/'.concat(esc(r.id), '/mqdefault.jpg" alt="" loading="lazy">'), '\n        <div class="info"><div class="t">').concat(esc(r.title), '</div><div class="m">').concat(r.src === "ncn" ? '<span class="nb">Nick</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "", '</div></div>\n        <div class="acts">\n          <button class="add" data-i="').concat(i, '">+ จอง</button>\n          <button class="now" data-i="').concat(i, '">▶ เลย</button>\n        </div>\n      </li>')).join("") : '<div class="empty">ไม่พบเพลง</div>';
+  }
+  function addSong(r, now) {
+    if (!r) return;
+    if (send({ t: "add", song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src, key: r.key || "" }, now })) {
+      toast(now ? "▶ เล่นทันที: " + r.title : "✔ จองแล้ว (คิวที่ ".concat(last.queue.length + 1, ")"));
+    }
   }
   $("#results").addEventListener("click", (e) => {
     const b = e.target.closest("button");
     if (!b) return;
-    const r = results[+b.dataset.i];
-    if (!r) return;
-    const now = b.classList.contains("now");
-    if (send({ t: "add", song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src, key: r.key || "" }, now })) {
-      toast(now ? "▶ เล่นทันที: " + r.title : "✔ จองแล้ว (คิวที่ ".concat(last.queue.length + 1, ")"));
-    }
+    addSong(results[+b.dataset.i], b.classList.contains("now"));
   });
+  function moveSel(d) {
+    if (!results.length) return;
+    sel = (sel + d + results.length) % results.length;
+    renderResults();
+    const li = $("#results").children[sel];
+    if (li && li.scrollIntoView) li.scrollIntoView({ block: "nearest" });
+  }
+  document.addEventListener("keydown", (e) => {
+    if (!e.isComposing) handleKey(e);
+  });
+  window.remoteKey = (key, mods) => {
+    const m = mods || {};
+    handleKey({ key, ctrlKey: !!m.ctrl, metaKey: false, altKey: false, shiftKey: !!m.shift, preventDefault() {
+    }, fromParent: true });
+  };
+  function handleKey(e) {
+    const q = $("#q"), k = e.key, inQ = document.activeElement === q || e.fromParent && k === "Enter";
+    if (k === "ArrowDown" && !e.shiftKey && results.length) {
+      e.preventDefault();
+      moveSel(1);
+      return;
+    }
+    if (k === "ArrowUp" && !e.shiftKey && results.length) {
+      e.preventDefault();
+      moveSel(-1);
+      return;
+    }
+    if (k === "Enter" && inQ) {
+      e.preventDefault();
+      const v = q.value.trim();
+      if (v && v !== lastQ) doSearch();
+      else if (results.length) {
+        addSong(results[sel], e.ctrlKey || e.metaKey);
+        q.value = "";
+        lastQ = null;
+      }
+      return;
+    }
+    if (k === "Backspace" && e.fromParent) {
+      q.value = q.value.slice(0, -1);
+      return;
+    }
+    if (k === "Escape") {
+      if (inQ && q.value) {
+        q.value = "";
+        lastQ = null;
+      } else q.blur();
+      return;
+    }
+    if (e.shiftKey && (k === "ArrowUp" || k === "ArrowDown")) {
+      e.preventDefault();
+      send({ t: "key", d: k === "ArrowUp" ? 1 : -1 });
+      return;
+    }
+    if (inQ || document.activeElement && document.activeElement.tagName === "INPUT") return;
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (k === " ") {
+      e.preventDefault();
+      send({ t: "pause" });
+      return;
+    }
+    if (k === "End") {
+      e.preventDefault();
+      if (send({ t: "next" })) toast("⏭ เพลงถัดไป");
+      return;
+    }
+    if (k === "Tab") {
+      e.preventDefault();
+      send({ t: "melody" });
+      return;
+    }
+    if (k.length === 1) {
+      e.preventDefault();
+      q.focus();
+      q.value += k;
+    }
+  }
+  window.typeChar = (ch) => {
+    const q = $("#q");
+    q.focus();
+    q.value += ch;
+  };
+  if (EMBED) setTimeout(() => $("#q").focus(), 300);
   $("#btnFull").onclick = () => {
     if (send({ t: "fullscreen" })) toast("📺 สั่งจอเล่นให้เต็มจอแล้ว");
   };

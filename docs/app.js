@@ -687,6 +687,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }, 0));
   document.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
+    if (castKeys(e)) return;
     if (fsFromGesture(e)) return;
     if (ncn.player) ncn.player.then((p) => p.resume());
     document.body.classList.remove("mouse");
@@ -1410,9 +1411,61 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
   }
   function showCastPanel() {
-    const box = $("#castPanel");
-    $("#castFrame").src = "remote.html?room=" + remote.code + "&embed=1";
+    const box = $("#castPanel"), fr = $("#castFrame");
+    fr.onload = () => {
+      try {
+        fr.contentWindow.focus();
+      } catch (e) {
+      }
+    };
+    fr.src = "remote.html?room=" + remote.code + "&embed=1";
     box.hidden = false;
+  }
+  function castKeys(e) {
+    if (!cast.ctrl || $("#castPanel").hidden) return false;
+    if (ncn.perm && (e.key === "Enter" || e.key === " ")) return false;
+    const k = e.key, c = cast.ctrl;
+    if ((e.ctrlKey || e.metaKey) && k === "Enter") {
+      e.preventDefault();
+      try {
+        $("#castFrame").contentWindow.remoteKey("Enter", { ctrl: true });
+      } catch (err) {
+      }
+      return true;
+    }
+    if (e.ctrlKey || e.metaKey || e.altKey) return true;
+    if (e.shiftKey && (k === "ArrowUp" || k === "ArrowDown")) {
+      e.preventDefault();
+      castSend(c, { t: "key", d: k === "ArrowUp" ? 1 : -1 });
+      return true;
+    }
+    if (k === " ") {
+      e.preventDefault();
+      castSend(c, { t: "pause" });
+      return true;
+    }
+    if (k === "End") {
+      e.preventDefault();
+      castSend(c, { t: "next" });
+      osd("⏭ เพลงถัดไป", 900);
+      return true;
+    }
+    if (k === "Tab") {
+      e.preventDefault();
+      castSend(c, { t: "melody" });
+      return true;
+    }
+    if (k.length === 1 || k === "Enter" || k === "ArrowDown" || k === "ArrowUp" || k === "Backspace" || k === "Escape") {
+      e.preventDefault();
+      const w = $("#castFrame").contentWindow;
+      try {
+        if (k.length === 1 && w.typeChar) w.typeChar(k);
+        else if (w.remoteKey) w.remoteKey(k, { ctrl: e.ctrlKey || e.metaKey, shift: e.shiftKey });
+      } catch (err) {
+      }
+      return true;
+    }
+    return true;
   }
   async function endCast(stopNow) {
     const c = cast.ctrl;
