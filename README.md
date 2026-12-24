@@ -1,4 +1,4 @@
-# 🎤 Karaoke Web — คาราโอเกะจาก YouTube ใช้แป้นพิมพ์ล้วน (แบบ Nick Karaoke)
+# 🎤 Karaoke Web — คาราโอเกะบนเว็บ ใช้แป้นพิมพ์ล้วน
 
 repo นี้มีให้ 2 แบบ
 

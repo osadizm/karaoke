@@ -59,7 +59,7 @@ export function parseMidiInfo(buf) {
     return s.sec + ((tick - s.tick) * s.us) / 1e6 / ppq;
   };
   notes.forEach(n => n.sort((a, b) => a - b));
-  return { ppq, notes, maxTick, tickToSec };
+  return { ppq, notes, maxTick, tickToSec, bpm: 60e6 / tempos[0][1] };
 }
 
 // ---------------------------------------------------------------- LYR / CUR
