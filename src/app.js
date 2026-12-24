@@ -258,6 +258,8 @@
       if (state.current !== item) { p.stop(); return; }
       els.osd.classList.remove('show');
       p.setVolume(settings.volume / 100);
+      const bpm = p.song && p.song.midi && p.song.midi.bpm;
+      if (bpm > 20 && bpm < 400) document.documentElement.style.setProperty('--beat', (60 / bpm).toFixed(3) + 's');
       ncnStatus(); showNow(); broadcast();
     } catch (e) {
       console.error(e);
@@ -600,6 +602,7 @@
     if (k === 'F3') { e.preventDefault(); openSettings(); return; }
     if (k === 'F9') { e.preventDefault(); showRemoteFor(20000); return; }
     if (k === 'F7') { e.preventDefault(); startCast(); return; }
+    if (k === 'F6') { e.preventDefault(); if (e.shiftKey) clearMascot(); else pickMascot(); return; }
     if (k === 'F10' || k === 'F8') { e.preventDefault(); connectNcn(e.shiftKey); return; }
     if (ncn.perm && (k === 'Enter' || k === ' ')) { e.preventDefault(); grantNcnPermission(); return; }
     if (isNcn(state.current) && e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); ncnKey(k === 'ArrowUp' ? 1 : -1); return; }
@@ -661,6 +664,107 @@
     const [r] = state.queue.splice(+b.dataset.i, 1);
     if (r) { saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
   });
+
+  // ---------- ตัวการ์ตูนเต้น (รูปที่ผู้ใช้เลือกเอง เก็บไว้ในเบราว์เซอร์นี้เท่านั้น) ----------
+  const MASCOT_KEY = 'karaoke.web.mascot';
+  const mascotInput = document.createElement('input');
+  mascotInput.type = 'file'; mascotInput.accept = 'image/*'; mascotInput.style.display = 'none';
+  document.body.appendChild(mascotInput);
+
+  // น้องไมค์ — ตัวการ์ตูนประจำโปรแกรม (วาดเองด้วย SVG)
+  function mascotSvg(n) {
+    const id = s => s + n;
+    return `<svg class="mc" viewBox="0 0 140 172" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+  <defs>
+    <radialGradient id="${id('mcH')}" cx="38%" cy="32%" r="72%"><stop offset="0" stop-color="#c9fdff"/><stop offset=".5" stop-color="#43d3ea"/><stop offset="1" stop-color="#1773ad"/></radialGradient>
+    <linearGradient id="${id('mcB')}" x1="0" x2="1"><stop offset="0" stop-color="#ff6fc0"/><stop offset=".55" stop-color="#d8409f"/><stop offset="1" stop-color="#7d2a8c"/></linearGradient>
+    <pattern id="${id('mcM')}" width="7" height="7" patternUnits="userSpaceOnUse"><path d="M0 3.5h7M3.5 0v7" stroke="#fff" stroke-opacity=".28" stroke-width="1"/></pattern>
+    <clipPath id="${id('mcC')}"><circle cx="70" cy="52" r="38"/></clipPath>
+  </defs>
+  <g class="mc-notes" font-family="Arial, sans-serif" font-weight="bold">
+    <text class="mc-n1" x="6" y="58" font-size="26" fill="#ffe14d">♪</text>
+    <text class="mc-n2" x="114" y="44" font-size="24" fill="#7dffb0">♫</text>
+  </g>
+  <g class="mc-legs" fill="#5a2a88">
+    <rect x="55" y="140" width="8" height="16" rx="4"/><rect x="77" y="140" width="8" height="16" rx="4"/>
+    <ellipse cx="56" cy="158" rx="11" ry="5.5" fill="#ffd23f"/><ellipse cx="84" cy="158" rx="11" ry="5.5" fill="#ffd23f"/>
+  </g>
+  <path d="M48 88 L92 88 L83 142 Q70 150 57 142 Z" fill="url(#${id('mcB')})"/>
+  <path d="M60 100 L62 134" stroke="#fff" stroke-opacity=".35" stroke-width="4" stroke-linecap="round"/>
+  <g class="mc-armL"><path d="M52 104 Q34 102 24 86" stroke="#5a2a88" stroke-width="6.5" fill="none" stroke-linecap="round"/><circle cx="23" cy="83" r="7.5" fill="#fff"/></g>
+  <g class="mc-armR"><path d="M88 104 Q106 102 116 86" stroke="#5a2a88" stroke-width="6.5" fill="none" stroke-linecap="round"/><circle cx="117" cy="83" r="7.5" fill="#fff"/></g>
+  <rect x="44" y="82" width="52" height="13" rx="6.5" fill="#ffd23f"/>
+  <rect x="44" y="86" width="52" height="3" fill="#e0a800" opacity=".6"/>
+  <circle cx="70" cy="52" r="38" fill="url(#${id('mcH')})"/>
+  <g clip-path="url(#${id('mcC')})"><rect x="30" y="12" width="80" height="80" fill="url(#${id('mcM')})"/></g>
+  <circle cx="70" cy="52" r="38" fill="none" stroke="#0f5b8c" stroke-width="2.5"/>
+  <ellipse cx="55" cy="32" rx="11" ry="6" fill="#fff" opacity=".6" transform="rotate(-20 55 32)"/>
+  <g class="mc-eyes">
+    <ellipse cx="57" cy="52" rx="5.5" ry="7.5" fill="#1b1033"/><ellipse cx="83" cy="52" rx="5.5" ry="7.5" fill="#1b1033"/>
+    <circle cx="59.5" cy="48.5" r="2.2" fill="#fff"/><circle cx="85.5" cy="48.5" r="2.2" fill="#fff"/>
+  </g>
+  <ellipse cx="47" cy="64" rx="6.5" ry="3.8" fill="#ff7fb5" opacity=".85"/><ellipse cx="93" cy="64" rx="6.5" ry="3.8" fill="#ff7fb5" opacity=".85"/>
+  <path class="mc-mouth" d="M61 63 Q70 77 79 63 Z" fill="#6b1238"/>
+  <path d="M64.5 67.5 Q70 73 75.5 67.5 Q70 70 64.5 67.5 Z" fill="#ff8fab"/>
+</svg>`;
+  }
+  document.querySelectorAll('.mascot-svg').forEach((el, i) => { el.innerHTML = mascotSvg(i); });
+
+  // รูปที่ผู้ใช้เลือกเอง (F6) แทนน้องไมค์ได้ · Shift+F6 กลับเป็นน้องไมค์
+  function applyMascot(url) {
+    document.querySelectorAll('.mascot').forEach(w => {
+      const img = w.querySelector('.mascot-img'), svg = w.querySelector('.mascot-svg');
+      if (!img || !svg) return;
+      if (url) { img.src = url; img.hidden = false; svg.hidden = true; }
+      else { img.removeAttribute('src'); img.hidden = true; svg.hidden = false; }
+    });
+  }
+  function pickMascot() { mascotInput.click(); }
+  function clearMascot() {
+    try { localStorage.removeItem(MASCOT_KEY); } catch (e) { /* ignore */ }
+    applyMascot(null); osd('🎤 กลับมาใช้น้องไมค์แล้ว', 1500);
+  }
+  // ทำพื้นหลังรูปให้โปร่งใส (ใช้สีมุมซ้ายบนเป็นสีพื้น) และย่อให้ไม่เกิน 256 px
+  function loadMascot(file) {
+    return new Promise((res, rej) => {
+      const img = new Image(), u = URL.createObjectURL(file);
+      img.onload = () => {
+        const sc = Math.min(1, 256 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * sc)), h = Math.max(1, Math.round(img.height * sc));
+        const cv = document.createElement('canvas'); cv.width = w; cv.height = h;
+        const g = cv.getContext('2d'); g.imageSmoothingEnabled = sc < 1; g.drawImage(img, 0, 0, w, h);
+        try {
+          const d = g.getImageData(0, 0, w, h), px = d.data;
+          const r0 = px[0], g0 = px[1], b0 = px[2], a0 = px[3];
+          if (a0 > 200) {
+            for (let i = 0; i < px.length; i += 4) {
+              const dr = px[i] - r0, dg = px[i + 1] - g0, db = px[i + 2] - b0;
+              if (dr * dr + dg * dg + db * db < 40 * 40) px[i + 3] = 0;
+            }
+            g.putImageData(d, 0, 0);
+          }
+        } catch (e) { /* ignore */ }
+        URL.revokeObjectURL(u);
+        res(cv.toDataURL('image/png'));
+      };
+      img.onerror = () => { URL.revokeObjectURL(u); rej(new Error('เปิดรูปนี้ไม่ได้')); };
+      img.src = u;
+    });
+  }
+  mascotInput.addEventListener('change', async () => {
+    const f = mascotInput.files && mascotInput.files[0];
+    mascotInput.value = '';
+    if (!f) return;
+    try {
+      const url = await loadMascot(f);
+      try { localStorage.setItem(MASCOT_KEY, url); } catch (e) { /* ใหญ่เกิน: ใช้ได้รอบนี้รอบเดียว */ }
+      applyMascot(url);
+      osd('✔ ตั้งรูปตัวการ์ตูนแล้ว (Shift+F6 กลับเป็นน้องไมค์)', 2500);
+    } catch (e) { osd('⚠ ' + e.message, 3000); }
+  });
+  let mascotNow = null;
+  try { mascotNow = localStorage.getItem(MASCOT_KEY); } catch (e) { /* ignore */ }
+  applyMascot(mascotNow);
 
   // ---------- เต็มหน้าจอ ----------
   const fsEl = () => document.fullscreenElement || document.webkitFullscreenElement;
@@ -735,6 +839,8 @@
     closeSettings(); osd(settings.apiKey ? '✔ บันทึก API key แล้ว' : 'ลบ API key แล้ว');
   });
   $('#closeKey').addEventListener('click', closeSettings);
+  $('#mascotPick').addEventListener('click', pickMascot);
+  $('#mascotClear').addEventListener('click', clearMascot);
   function syncKeyboardBtn() {
     setTimeout(() => els.tbKeyboard.classList.toggle('on', document.activeElement === els.q), 50);
   }
@@ -931,6 +1037,7 @@
         if (d.re) { const p = cast.pend.get(d.re); if (p) { cast.pend.delete(d.re); d.error ? p.rej(new Error(d.error)) : p.res(d); } return; }
         if (d.t === 'handoff') {
           cast.nick = d.nick || 0;
+          if (d.mascot) applyMascot(d.mascot);
           (d.items || []).forEach(it => { if (it && it.id) state.queue.push(it); });
           renderQueue(); updateNextbar();
           if (!state.current && state.queue.length) playNext();
@@ -983,7 +1090,8 @@
     try { if (remote.relay) remote.relay.close(); } catch (e) { /* ignore */ }
     try { if (remote.peer) remote.peer.destroy(); } catch (e) { /* ignore */ }
     remote.conns.clear(); updateRemoteBox();
-    castSend(c, { t: 'handoff', items, nick: ncn.lib ? ncn.lib.index.length : 0 });
+    let mascot = null; try { mascot = localStorage.getItem(MASCOT_KEY); } catch (e) { /* ignore */ }
+    castSend(c, { t: 'handoff', items, nick: ncn.lib ? ncn.lib.index.length : 0, mascot });
     showCastPanel();
   }
   async function onCtrlMsg(e, c) {
