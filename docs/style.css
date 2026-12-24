@@ -301,3 +301,23 @@ body.castrx #toolbar, body.castrx .ncnidle { display: none !important; }
 .mc .mc-n2 { animation-delay: 1.3s; }
 @keyframes mcNote { 0% { transform: translateY(14px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
 body.paused-all .mascot { animation-play-state: paused; }
+
+/* ---------- น้องไมค์เต้นตามเสียง (เพลง Nick) ---------- */
+/* มีกลอง → เลิกโยกตามจังหวะคงที่ แล้วขยับตามเสียงกลองจริงแทน */
+#ncnStage .mascot.drums { animation: mcSway calc(var(--beat, .5s) * 2) ease-in-out infinite alternate; }
+@keyframes mcSway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
+#ncnStage .mascot .mascot-svg, #ncnStage .mascot .mascot-img { transform-origin: 50% 100%; }
+#ncnStage .mascot.hit-kick .mascot-svg, #ncnStage .mascot.hit-kick .mascot-img { animation: mcKick .28s cubic-bezier(.2, .8, .3, 1); }
+@keyframes mcKick {
+  0% { transform: translateY(0) scale(1.12, .86); }
+  35% { transform: translateY(-16%) scale(.93, 1.08); }
+  100% { transform: translateY(0) scale(1, 1); }
+}
+#ncnStage .mascot.snares .mc-armL, #ncnStage .mascot.snares .mc-armR { animation: none; }
+#ncnStage .mascot.hit-snare .mc-armL { animation: mcHitL .3s ease-out; }
+#ncnStage .mascot.hit-snare .mc-armR { animation: mcHitR .3s ease-out; }
+@keyframes mcHitL { 0% { transform: rotate(-45deg); } 100% { transform: rotate(0); } }
+@keyframes mcHitR { 0% { transform: rotate(45deg); } 100% { transform: rotate(0); } }
+#ncnStage .mascot .mc-mouth { transform-origin: 70px 63px; }
+#ncnStage .mascot.hit-sing .mc-mouth { animation: mcSing .22s ease-out; }
+@keyframes mcSing { 0% { transform: scale(1.15, 1.9); } 100% { transform: scale(1, 1); } }

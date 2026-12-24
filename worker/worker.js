@@ -9,7 +9,48 @@ const ALLOWED_ORIGINS = ['https://osadizm.github.io'];
 const LOCAL_ORIGIN = /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+)(:\d+)?$/;
 const isAllowed = o => !o || ALLOWED_ORIGINS.includes(o) || LOCAL_ORIGIN.test(o);
 
-const YT_CLIENT = { clientName: 'WEB', clientVersion: '2.20251215.01.00', hl: 'th', gl: 'TH' };
+const UA = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+const UA_M = 'Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Mobile Safari/537.36';
+// YouTube บางครั้งบล็อก (403/429) บางเซิร์ฟเวอร์ของ Cloudflare → ลองหลายวิธีตามลำดับ
+const CLIENTS = [
+  { host: 'www.youtube.com', ua: UA, client: { clientName: 'WEB', clientVersion: '2.20251215.01.00', hl: 'th', gl: 'TH' }, id: '1' },
+  { host: 'm.youtube.com', ua: UA_M, client: { clientName: 'MWEB', clientVersion: '2.20251215.01.00', hl: 'th', gl: 'TH' }, id: '2' },
+];
+
+async function searchYouTube(q) {
+  const errs = [];
+  for (const c of CLIENTS) {
+    try {
+      const r = await fetch(`https://${c.host}/youtubei/v1/search?prettyPrint=false`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json', 'User-Agent': c.ua, 'Accept-Language': 'th,en;q=0.8',
+          'Origin': `https://${c.host}`, 'Referer': `https://${c.host}/`,
+          'X-YouTube-Client-Name': c.id, 'X-YouTube-Client-Version': c.client.clientVersion,
+        },
+        body: JSON.stringify({ context: { client: c.client }, query: q, params: 'EgIQAQ==' }),
+      });
+      if (!r.ok) { errs.push(c.client.clientName + ' ' + r.status); continue; }
+      const results = extract(await r.json());
+      if (results.length) return { results, via: c.client.clientName };
+      errs.push(c.client.clientName + ' empty');
+    } catch (e) { errs.push(c.client.clientName + ' ' + e.message); }
+  }
+  // สำรองสุดท้าย: อ่านจากหน้าเว็บผลการค้นหา
+  try {
+    const r = await fetch('https://www.youtube.com/results?hl=th&gl=TH&sp=EgIQAQ%253D%253D&search_query=' + encodeURIComponent(q), {
+      headers: { 'User-Agent': UA, 'Accept-Language': 'th,en;q=0.8', 'Accept': 'text/html' },
+    });
+    if (!r.ok) throw new Error('HTML ' + r.status);
+    const html = await r.text();
+    const m = html.match(/var ytInitialData\s*=\s*(\{[\s\S]*?\});\s*<\/script>/);
+    if (!m) throw new Error('HTML no data');
+    const results = extract(JSON.parse(m[1]));
+    if (results.length) return { results, via: 'HTML' };
+    errs.push('HTML empty');
+  } catch (e) { errs.push(e.message); }
+  throw new Error('YouTube ไม่ตอบ (' + errs.join(', ') + ') — ลองใหม่อีกครั้ง');
+}
 
 export default {
   async fetch(request, env) {
@@ -41,20 +82,10 @@ export default {
     if (!q) return json({ ok: true, relay: !!env.ROOM, hint: 'ใส่ ?q=ชื่อเพลง เพื่อค้นหา' });
 
     try {
-      const r = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
-        method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36',
-          'Accept-Language': 'th,en;q=0.8',
-        },
-        body: JSON.stringify({ context: { client: YT_CLIENT }, query: q, params: 'EgIQAQ==' }),
-      });
-      if (!r.ok) return json({ error: 'YouTube ตอบกลับ ' + r.status }, 502);
-      const data = await r.json();
-      return json({ results: extract(data).slice(0, 25) }, 200, { 'Cache-Control': 'public, max-age=3600' });
+      const { results, via } = await searchYouTube(q);
+      return json({ results: results.slice(0, 25), via }, 200, { 'Cache-Control': 'public, max-age=3600' });
     } catch (e) {
-      return json({ error: String((e && e.message) || e) }, 500);
+      return json({ error: String((e && e.message) || e) }, 502);
     }
   },
 };
