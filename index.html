@@ -1,0 +1,159 @@
+<!doctype html>
+<html lang="th">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>🎤 Karaoke</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Kanit:wght@300;400;600&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <script>
+    // แสดง error บนจอ (ช่วยหาปัญหาบนทีวี/เบราว์เซอร์รุ่นเก่า) + ตัวช่วย import() ถ้าเบราว์เซอร์รองรับ
+    (function () {
+      window.addEventListener('error', function (e) {
+        var box = document.getElementById('jserr'); if (!box) return;
+        var f = (e.filename || '').split('/').pop();
+        box.style.display = 'block';
+        box.textContent += '⚠ ' + (e.message || 'error') + (f ? ' (' + f + ':' + e.lineno + ')' : '') + '\n';
+      });
+      try { window.__dynImport = new Function('p', 'return import(p)'); } catch (e) { /* เบราว์เซอร์เก่า */ }
+    })();
+  </script>
+  <div id="player"></div>
+
+  <!-- จอเนื้อร้องสำหรับเพลง Nick Karaoke (MIDI) -->
+  <div id="ncnStage" hidden>
+    <div id="ncnHead">
+      <div id="ncnTitle"></div>
+      <div id="ncnArtist"></div>
+      <div id="ncnStatus"></div>
+    </div>
+    <div class="mascot mascot-stage"><img class="mascot-img" alt="" hidden><span class="mascot-svg"></span></div>
+    <div id="ncnLyrics">
+      <div class="ln l0"></div>
+      <div class="ln l1"></div>
+    </div>
+  </div>
+  <!-- ระหว่างแคสต์: หน้าคอมกลายเป็นรีโมต -->
+  <div id="castPanel" hidden>
+    <div class="cast-head">📺 กำลังแคสต์ไปที่ทีวี — ใช้หน้านี้หรือมือถือจองเพลงได้ <button id="castStop" class="tbtn">⏹ หยุดแคสต์</button></div>
+    <iframe id="castFrame" title="รีโมต"></iframe>
+  </div>
+  <div id="ncnPerm" hidden>🎹 กด <b>Enter</b> (หรือแตะที่นี่) เพื่ออนุญาตให้อ่านโฟลเดอร์เพลง Nick Karaoke</div>
+  <!-- ช่องรับพิมพ์ที่มองไม่เห็น: รับตัวอักษรตลอดเวลา (รองรับ IME / แป้นภาษาไทย) -->
+  <input id="catch" autocomplete="off" aria-hidden="true" tabindex="-1">
+
+  <div id="idle">
+    <div class="mascot mascot-idle"><img class="mascot-img" alt="" hidden><span class="mascot-svg"></span></div>
+    <div class="logo">🎤 KARAOKE</div>
+    <div class="hint">พิมพ์ชื่อเพลงได้เลย แล้วกด <b>Enter</b> เพื่อจองเพลง</div>
+    <div class="hint small">กด <b>F1</b> ดูปุ่มลัดทั้งหมด · <b>F3</b> ตั้งค่า API key</div>
+    <pre id="jserr"></pre>
+    <button id="castIdleBtn" class="tbtn ncnidle" hidden>📺 แคสต์ไปทีวี (Chromecast) · F7</button>
+    <button id="ncnIdleBtn" class="tbtn ncnidle" hidden>🎹 เชื่อมคลังเพลง Nick Karaoke ในเครื่อง (F8)</button>
+  </div>
+
+  <div id="nowbar" class="fade"></div>
+  <div id="nextbar"></div>
+  <div id="pausedBadge" hidden>⏸ หยุดชั่วคราว</div>
+  <div id="osd"></div>
+
+  <!-- ปุ่มสำหรับจอสัมผัส (iPad / มือถือ) -->
+  <div id="toolbar">
+    <button id="tbKeyboard" class="tbtn" title="ค้นหา / เรียก-เก็บคีย์บอร์ด">⌨️</button>
+    <button id="tbPlay" class="tbtn" title="เล่น / หยุด">⏯</button>
+    <button id="tbNext" class="tbtn" title="เพลงถัดไป">⏭</button>
+    <button id="tbRemote" class="tbtn" title="แสดง QR รีโมต">📱</button>
+    <button id="tbFull" class="tbtn" title="เต็มหน้าจอ" hidden>⛶</button>
+    <button id="tbCast" class="tbtn" title="แคสต์ไป Chromecast" hidden>📺</button>
+    <button id="tbMelody" class="tbtn ncnonly" title="เปิด/ปิดทำนองนำ">🎤</button>
+    <button id="tbKeyUp" class="tbtn ncnonly" title="ขึ้นคีย์">♯</button>
+    <button id="tbKeyDown" class="tbtn ncnonly" title="ลงคีย์">♭</button>
+  </div>
+  <div id="tapHint" hidden>แตะที่วิดีโอเพื่อเริ่มเล่น ▶</div>
+
+  <!-- QR สำหรับใช้มือถือเป็นรีโมตจองเพลง -->
+  <div id="remoteBox" hidden>
+    <div id="qr"></div>
+    <div class="rb-text">
+      <div class="rb-title">📱 สแกนเพื่อจองเพลงจากมือถือ</div>
+      <div>รหัสห้อง <b id="roomCode">—</b></div>
+      <div id="remoteStatus" class="small"></div>
+    </div>
+  </div>
+
+  <div id="search" hidden>
+    <div class="panel">
+      <div class="search-row">
+        <span class="icon">🔍</span>
+        <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" autocapitalize="off" spellcheck="false" placeholder="พิมพ์ชื่อเพลง / ศิลปิน">
+        <span id="searching" hidden>กำลังค้นหา…</span>
+        <button id="closeSearch" class="tbtn small" title="ปิด">✕</button>
+      </div>
+      <div class="opts"><span id="suffixOpt"></span><br><span id="ncnOpt" hidden></span></div>
+      <div class="cols">
+        <ul id="results"></ul>
+        <div class="queuebox">
+          <h3>คิวเพลง <span id="qcount">0</span></h3>
+          <ol id="queue"></ol>
+        </div>
+      </div>
+      <div class="keys">
+        <b>↑↓</b> เลือก · <b>Enter</b> จองเพลง · <b>Ctrl+Enter</b> เล่นทันที ·
+        <b>F2</b> เติม "karaoke" อัตโนมัติ · <b>Esc</b> ปิด
+      </div>
+    </div>
+  </div>
+
+  <div id="help" hidden>
+    <div class="panel">
+      <h2>ปุ่มลัด (ใช้แป้นพิมพ์อย่างเดียว)</h2>
+      <table>
+        <tr><td>พิมพ์ตัวอักษรอะไรก็ได้</td><td>เปิดช่องค้นหาเพลง (เพลงยังเล่นต่อด้านหลัง)</td></tr>
+        <tr><td>↑ / ↓ แล้ว Enter</td><td>เลือกเพลงและจองเข้าคิว</td></tr>
+        <tr><td>Ctrl + Enter</td><td>เล่นเพลงที่เลือกทันที</td></tr>
+        <tr><td>Space</td><td>เล่น / หยุดชั่วคราว</td></tr>
+        <tr><td>End หรือ Ctrl + →</td><td>ข้ามไปเพลงถัดไป</td></tr>
+        <tr><td>Home</td><td>เริ่มเพลงนี้ใหม่</td></tr>
+        <tr><td>← / →</td><td>ถอย / เดินหน้า 5 วินาที</td></tr>
+        <tr><td>+ / − (หรือ ↑ / ↓ ตอนปิดช่องค้นหา)</td><td>เพิ่ม / ลดเสียง</td></tr>
+        <tr><td>Enter (ตอนปิดช่องค้นหา)</td><td>ดูคิวเพลง</td></tr>
+        <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
+        <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
+        <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>
+        <tr><td>F6 / Shift+F6</td><td>ใช้รูปของตัวเองแทนน้องไมค์ / กลับเป็นน้องไมค์</td></tr>
+        <tr><td>F7</td><td>แคสต์ไปทีวีผ่าน Chromecast (Chrome บนคอม)</td></tr>
+        <tr><td>F9</td><td>แสดง QR code ให้มือถือสแกนเป็นรีโมตจองเพลง</td></tr>
+        <tr><td>F8 หรือ F10</td><td>เชื่อม / อัปเดตคลังเพลง Nick Karaoke ในเครื่อง (Shift+F8 เปลี่ยนโฟลเดอร์)</td></tr>
+        <tr><td>Tab (เพลง Nick)</td><td>เปิด / ปิดทำนองนำ (เสียงเครื่องดนตรีที่เล่นทำนองร้อง)</td></tr>
+        <tr><td>Shift + ↑ / ↓ (เพลง Nick)</td><td>ขึ้น / ลงคีย์ทีละครึ่งเสียง</td></tr>
+        <tr><td>F11</td><td>เต็มจอ</td></tr>
+      </table>
+      <p class="small">เวอร์ชันเว็บนี้เล่นผ่าน YouTube โดยตรง จึงแยกเสียงซ้าย/ขวาไม่ได้ ถ้าต้องการตัดเสียงร้อง ให้ใช้เวอร์ชันที่รันในเครื่อง</p>
+    </div>
+  </div>
+
+  <div id="settings" hidden>
+    <div class="panel">
+      <h2>⚙ ตั้งค่า YouTube API key</h2>
+      <p>การค้นหาเพลงต้องใช้ YouTube Data API v3 key (ขอฟรีได้ ค้นหาได้ประมาณ 100 ครั้งต่อวัน)</p>
+      <p>ขอคีย์ได้ที่ <a href="https://console.cloud.google.com/apis/library/youtube.googleapis.com" target="_blank" rel="noopener">Google Cloud Console</a>
+        แล้วเปิดใช้งาน YouTube Data API v3 จากนั้นไปที่ Credentials แล้วกด Create API key</p>
+      <input id="apiKey" autocomplete="off" spellcheck="false" placeholder="วาง API key ที่นี่ แล้วกด Enter">
+      <p class="note">คีย์จะถูกเก็บไว้เฉพาะในเบราว์เซอร์นี้ · Enter บันทึก · Esc ปิด</p>
+      <div class="row"><button id="saveKey" class="tbtn">บันทึก</button><button id="closeKey" class="tbtn">ปิด</button></div>
+      <h2 style="margin-top:18px">🎤 ตัวการ์ตูนเต้น (น้องไมค์)</h2>
+      <p>น้องไมค์เต้นตามจังหวะบนจอเนื้อร้องเพลง Nick · อยากใช้รูปของตัวเองแทน กด F6 / ปุ่มเลือกรูป · Shift+F6 กลับเป็นน้องไมค์</p>
+      <div class="row"><button id="mascotPick" class="tbtn">🖼 เลือกรูป</button><button id="mascotClear" class="tbtn">ใช้น้องไมค์</button></div>
+    </div>
+  </div>
+
+  <script src="vendor/peerjs.js"></script>
+  <script src="vendor/qrcode.js"></script>
+  <script src="config.js"></script>
+  <script src="app.js"></script>
+  <script src="https://www.youtube.com/iframe_api"></script>
+</body>
+</html>
