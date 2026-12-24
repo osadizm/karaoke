@@ -15,7 +15,6 @@ export function parseMidiInfo(buf) {
   const ppq = div;
   const tempos = [];                      // [tick, usPerQuarter]
   const notes = Array.from({ length: 16 }, () => []);
-  const drums = [];                       // [tick, โน้ตกลอง] ของช่อง 10
   let p = 8 + d.getUint32(4), maxTick = 0;
   for (let t = 0; t < ntrks && p + 8 <= buf.byteLength; t++) {
     if (str(p, 4) !== 'MTrk') break;
@@ -37,7 +36,7 @@ export function parseMidiInfo(buf) {
         if (hi === 0xc0 || hi === 0xd0) i += 1;
         else {
           const a = d.getUint8(i), b = d.getUint8(i + 1); i += 2;
-          if (hi === 0x90 && b > 0) { notes[ch].push(tick); if (ch === 9) drums.push([tick, a]); }
+          if (hi === 0x90 && b > 0) notes[ch].push(tick);
         }
       }
     }
@@ -60,7 +59,7 @@ export function parseMidiInfo(buf) {
     return s.sec + ((tick - s.tick) * s.us) / 1e6 / ppq;
   };
   notes.forEach(n => n.sort((a, b) => a - b));
-  return { ppq, notes, drums, maxTick, tickToSec, bpm: 60e6 / tempos[0][1] };
+  return { ppq, notes, maxTick, tickToSec };
 }
 
 // ---------------------------------------------------------------- LYR / CUR
@@ -165,20 +164,6 @@ export class NcnPlayer {
     this.song = { ...lyr, midi };
     this.timeline = buildTimeline(lyr, cur, midi);
     this.melodyCh = detectMelody(midi, cur);
-    // จังหวะให้ตัวการ์ตูนเต้นตามเสียง: กลองเบส → กระโดด, สแนร์ → สะบัดแขน, พยางค์ที่ร้อง → ขยับปาก
-    const uniq = a => a.sort((x, y) => x - y).filter((x, i, arr) => !i || x - arr[i - 1] > 0.09);
-    this.hits = {
-      kick: uniq(midi.drums.filter(d => d[1] === 35 || d[1] === 36).map(d => midi.tickToSec(d[0]))),
-      snare: uniq(midi.drums.filter(d => d[1] === 38 || d[1] === 40 || d[1] === 37 || d[1] === 39).map(d => midi.tickToSec(d[0]))),
-      sing: uniq([].concat(...this.timeline.map(l => l.clusters.filter(c => /[^\s.>]/.test(c.text)).map(c => c.t)))),
-    };
-    // เพลงที่ไม่มีกลองเบส → ใช้เสียงกลอง/ฉาบที่มี (เว้นช่วงไม่ให้ถี่เกิน)
-    if (this.hits.kick.length < 8 && midi.drums.length) {
-      const all = midi.drums.map(d => midi.tickToSec(d[0])).sort((x, y) => x - y);
-      this.hits.kick = all.filter((x, i, arr) => !i || x - arr[i - 1] > 0.2);
-    }
-    this._hitPos = null;
-    this.mascot = this.stage.querySelector('.mascot');
     this.melodyOn = opts.melody !== false;
     this.keyShift = opts.key || 0;
     this.onEnded = opts.onEnded || null;
@@ -232,7 +217,6 @@ export class NcnPlayer {
   _render() {
     const tl = this.timeline; if (!tl.length || !this.seq) return;
     const t = this.seq.currentHighResolutionTime ?? this.seq.currentTime;
-    this._dance(t);
     // บรรทัดปัจจุบัน = บรรทัดสุดท้ายที่เริ่มแล้ว
     let L = 0;
     for (let i = 0; i < tl.length; i++) { if (tl[i].start <= t) L = i; else break; }
@@ -258,27 +242,6 @@ export class NcnPlayer {
     }
   }
 }
-
-// ---------------------------------------------------------------- ตัวการ์ตูนเต้นตามเสียง
-NcnPlayer.prototype._dance = function (t) {
-  const el = this.mascot, h = this.hits;
-  if (!el || !h || this.seq.paused) return;
-  const find = arr => { let lo = 0, hi = arr.length; while (lo < hi) { const m = (lo + hi) >> 1; if (arr[m] <= t) lo = m + 1; else hi = m; } return lo; };
-  // เริ่มเพลง / เลื่อนเพลง → ตั้งตำแหน่งใหม่
-  if (!this._hitPos || t < this._lastT - 0.05 || t > this._lastT + 1) {
-    this._hitPos = { kick: find(h.kick), snare: find(h.snare), sing: find(h.sing) };
-  }
-  this._lastT = t;
-  const fire = cls => { el.classList.remove(cls); void el.offsetWidth; el.classList.add(cls); };
-  for (const k of ['kick', 'snare', 'sing']) {
-    const arr = h[k]; let i = this._hitPos[k], hit = false;
-    while (i < arr.length && arr[i] <= t) { i++; hit = true; }
-    this._hitPos[k] = i;
-    if (hit) fire('hit-' + k);
-  }
-  el.classList.toggle('drums', h.kick.length > 8);
-  el.classList.toggle('snares', h.snare.length > 8);
-};
 
 function wipeWidth(line, pos, t) {
   const cl = line.clusters;
