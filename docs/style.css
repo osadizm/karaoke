@@ -288,15 +288,19 @@ body.castrx #toolbar, body.castrx .ncnidle { display: none !important; }
 .mascot .mascot-img { width: 100%; image-rendering: pixelated; display: block; }
 .mascot .mascot-svg, .mascot .mascot-svg svg { display: block; width: 100%; height: auto; }
 .mascot .mascot-svg[hidden], .mascot .mascot-img[hidden] { display: none; }
-/* ท่าทางของน้องไมค์ */
-.mc .mc-armL { transform-origin: 52px 104px; animation: mcArmL var(--beat, .5s) ease-in-out infinite alternate; }
-.mc .mc-armR { transform-origin: 88px 104px; animation: mcArmR var(--beat, .5s) ease-in-out infinite alternate; }
-@keyframes mcArmL { from { transform: rotate(18deg); } to { transform: rotate(-28deg); } }
-@keyframes mcArmR { from { transform: rotate(28deg); } to { transform: rotate(-18deg); } }
-.mc .mc-eyes { transform-origin: 70px 52px; animation: mcBlink 4.2s infinite; }
+/* ท่าทางของน้องบอท: หัวนิ่ง ให้หูขยับ */
+.mascot, #ncnStage .mascot.drums { animation: none; }
+.mc .mc-earL { transform-origin: 26px 73px; animation: mcEarL var(--beat, .5s) ease-in-out infinite alternate; }
+.mc .mc-earR { transform-origin: 114px 73px; animation: mcEarR var(--beat, .5s) ease-in-out infinite alternate; }
+@keyframes mcEarL { from { transform: rotate(8deg); } to { transform: rotate(-10deg); } }
+@keyframes mcEarR { from { transform: rotate(-8deg); } to { transform: rotate(10deg); } }
+.mc .mc-ant { transform-origin: 70px 32px; animation: mcAnt var(--beat, .5s) ease-in-out infinite alternate; }
+@keyframes mcAnt { from { transform: rotate(-12deg); } to { transform: rotate(12deg); } }
+.mc .mc-bulb { animation: mcBulb calc(var(--beat, .5s) * 2) steps(2, jump-none) infinite; }
+@keyframes mcBulb { from { fill: #ff4fd8; } to { fill: #ffe14d; } }
+.mc .mc-eyes { transform-origin: 70px 63px; animation: mcBlink 4.2s infinite; }
 @keyframes mcBlink { 0%, 93%, 100% { transform: scaleY(1); } 96% { transform: scaleY(.12); } }
-.mc .mc-legs { transform-origin: 70px 150px; animation: mcStep calc(var(--beat, .5s) * 2) steps(2, jump-none) infinite; }
-@keyframes mcStep { from { transform: translateX(-2px); } to { transform: translateX(2px); } }
+.mc .mc-cheeks { opacity: .75; }
 .mc .mc-n1, .mc .mc-n2 { animation: mcNote 2.6s ease-out infinite; }
 .mc .mc-n2 { animation-delay: 1.3s; }
 @keyframes mcNote { 0% { transform: translateY(14px); opacity: 0; } 25% { opacity: 1; } 100% { transform: translateY(-34px); opacity: 0; } }
@@ -304,20 +308,25 @@ body.paused-all .mascot { animation-play-state: paused; }
 
 /* ---------- น้องไมค์เต้นตามเสียง (เพลง Nick) ---------- */
 /* มีกลอง → เลิกโยกตามจังหวะคงที่ แล้วขยับตามเสียงกลองจริงแทน */
-#ncnStage .mascot.drums { animation: mcSway calc(var(--beat, .5s) * 2) ease-in-out infinite alternate; }
-@keyframes mcSway { from { transform: rotate(-5deg); } to { transform: rotate(5deg); } }
 #ncnStage .mascot .mascot-svg, #ncnStage .mascot .mascot-img { transform-origin: 50% 100%; }
-#ncnStage .mascot.hit-kick .mascot-svg, #ncnStage .mascot.hit-kick .mascot-img { animation: mcKick .28s cubic-bezier(.2, .8, .3, 1); }
+#ncnStage .mascot.hit-kick .mascot-img { animation: mcKick .28s cubic-bezier(.2, .8, .3, 1); }
+#ncnStage .mascot.drums .mc-earL, #ncnStage .mascot.drums .mc-earR { animation: none; }
+#ncnStage .mascot.hit-kick .mc-earL { animation: mcEarKickL .3s cubic-bezier(.2, .8, .3, 1); }
+#ncnStage .mascot.hit-kick .mc-earR { animation: mcEarKickR .3s cubic-bezier(.2, .8, .3, 1); }
+#ncnStage .mascot.hit-kick .mc-earled { animation: mcEarLed .3s ease-out; }
+@keyframes mcEarKickL { 0% { transform: translateX(-7px) rotate(-24deg); } 60% { transform: translateX(1px) rotate(5deg); } 100% { transform: none; } }
+@keyframes mcEarKickR { 0% { transform: translateX(7px) rotate(24deg); } 60% { transform: translateX(-1px) rotate(-5deg); } 100% { transform: none; } }
+@keyframes mcEarLed { 0% { fill: #ffffff; } 100% { fill: #7dffb0; } }
 @keyframes mcKick {
   0% { transform: translateY(0) scale(1.12, .86); }
   35% { transform: translateY(-16%) scale(.93, 1.08); }
   100% { transform: translateY(0) scale(1, 1); }
 }
-#ncnStage .mascot.snares .mc-armL, #ncnStage .mascot.snares .mc-armR { animation: none; }
-#ncnStage .mascot.hit-snare .mc-armL { animation: mcHitL .3s ease-out; }
-#ncnStage .mascot.hit-snare .mc-armR { animation: mcHitR .3s ease-out; }
-@keyframes mcHitL { 0% { transform: rotate(-45deg); } 100% { transform: rotate(0); } }
-@keyframes mcHitR { 0% { transform: rotate(45deg); } 100% { transform: rotate(0); } }
-#ncnStage .mascot .mc-mouth { transform-origin: 70px 63px; }
+#ncnStage .mascot.snares .mc-ant { animation: none; }
+#ncnStage .mascot.hit-snare .mc-ant { animation: mcAntHit .32s ease-out; }
+#ncnStage .mascot.hit-snare .mc-cheeks { animation: mcCheek .32s ease-out; }
+@keyframes mcAntHit { 0% { transform: rotate(-28deg); } 50% { transform: rotate(16deg); } 100% { transform: rotate(0); } }
+@keyframes mcCheek { 0% { opacity: 1; fill: #ffffff; } 100% { opacity: .75; } }
+#ncnStage .mascot .mc-mouth { transform-origin: 70px 87px; }
 #ncnStage .mascot.hit-sing .mc-mouth { animation: mcSing .22s ease-out; }
-@keyframes mcSing { 0% { transform: scale(1.15, 1.9); } 100% { transform: scale(1, 1); } }
+@keyframes mcSing { 0% { transform: scale(1.2, 2.6); filter: brightness(1.6); } 100% { transform: scale(1, 1); } }
