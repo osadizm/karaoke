@@ -71,6 +71,15 @@
     <button id="tbKeyUp" class="tbtn ncnonly" title="ขึ้นคีย์">♯</button>
     <button id="tbKeyDown" class="tbtn ncnonly" title="ลงคีย์">♭</button>
   </div>
+  <!-- หน้าคั่นก่อนเริ่มเพลงถัดไป -->
+  <div id="nextCard" hidden>
+    <div class="nc-label">เพลงถัดไป</div>
+    <div id="ncBy"></div>
+    <div id="ncSong"></div>
+    <div id="ncArtist"></div>
+    <div class="nc-count">เริ่มใน <b id="ncCount">5</b></div>
+    <div class="nc-hint">กด Space เพื่อเริ่มเลย</div>
+  </div>
   <div id="tapHint" hidden>แตะที่วิดีโอเพื่อเริ่มเล่น ▶</div>
 
   <!-- QR สำหรับใช้มือถือเป็นรีโมตจองเพลง -->
@@ -101,7 +110,7 @@
       </div>
       <div class="keys">
         <b>↑↓</b> เลือก · <b>Enter</b> จองเพลง · <b>Ctrl+Enter</b> เล่นทันที ·
-        <b>F2</b> เติม "karaoke" อัตโนมัติ · <b>Esc</b> ปิด
+        <b>Tab</b> ⭐ เพลงโปรด · <b>F2</b> เติม "karaoke" อัตโนมัติ · <b>Esc</b> ปิด
       </div>
     </div>
   </div>
@@ -113,12 +122,13 @@
         <tr><td>พิมพ์ตัวอักษรอะไรก็ได้</td><td>เปิดช่องค้นหาเพลง (เพลงยังเล่นต่อด้านหลัง)</td></tr>
         <tr><td>↑ / ↓ แล้ว Enter</td><td>เลือกเพลงและจองเข้าคิว</td></tr>
         <tr><td>Ctrl + Enter</td><td>เล่นเพลงที่เลือกทันที</td></tr>
+        <tr><td>Tab (ในช่องค้นหา)</td><td>⭐ เพิ่ม / เอาออกจากเพลงโปรด</td></tr>
         <tr><td>Space</td><td>เล่น / หยุดชั่วคราว</td></tr>
         <tr><td>End หรือ Ctrl + →</td><td>ข้ามไปเพลงถัดไป</td></tr>
         <tr><td>Home</td><td>เริ่มเพลงนี้ใหม่</td></tr>
         <tr><td>← / →</td><td>ถอย / เดินหน้า 5 วินาที</td></tr>
         <tr><td>+ / − (หรือ ↑ / ↓ ตอนปิดช่องค้นหา)</td><td>เพิ่ม / ลดเสียง</td></tr>
-        <tr><td>Enter (ตอนปิดช่องค้นหา)</td><td>ดูคิวเพลง</td></tr>
+        <tr><td>Enter (ตอนปิดช่องค้นหา)</td><td>ดูเพลงโปรดและคิวเพลง</td></tr>
         <tr><td>Delete</td><td>ลบเพลงสุดท้ายออกจากคิว</td></tr>
         <tr><td>F4</td><td>ล้างคิวทั้งหมด</td></tr>
         <tr><td>F3</td><td>ตั้งค่า YouTube API key</td></tr>

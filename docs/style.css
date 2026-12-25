@@ -347,3 +347,24 @@ body:not(.tv) #remoteBox .rb-text { max-width: 180px; }
 #help td:first-child { flex: 0 0 38%; white-space: normal; }
 #help td:last-child { flex: 1; }
 @media (max-width: 900px) { #help tbody { -webkit-columns: 1; columns: 1; } }
+
+/* ---------- เพลงโปรด / ชื่อคนจอง ---------- */
+#results .star { margin-left: auto; flex-shrink: 0; width: 48px; height: 48px; background: none; border: 0; color: #fff; opacity: .5; font-size: 28px; cursor: pointer; }
+#results .star.on { color: #ffd23f; opacity: 1; }
+#results .star + .playnow { margin-left: 0; }
+#queue .by { color: #ffd23f; }
+/* ---------- หน้าคั่นก่อนเริ่มเพลง ---------- */
+#nextCard {
+  position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 15; padding: 0 6vw;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center;
+  background: radial-gradient(circle at 30% 30%, #3b0a6b, #0a0320 60%), #000;
+}
+.nc-label { font-size: 30px; opacity: .8; }
+#ncBy { font-size: 7vw; font-weight: 600; color: #ffd23f; line-height: 1.4; }
+#ncSong { font-size: 5vw; font-weight: 600; line-height: 1.4; }
+#ncArtist { font-size: 28px; opacity: .8; margin-top: 6px; }
+.nc-count { font-size: 34px; margin-top: 4vh; }
+.nc-hint { font-size: 18px; opacity: .6; margin-top: 8px; }
+body.touch .nc-hint { display: none; }
+@media (max-width: 760px) { #ncBy { font-size: 40px; } #ncSong { font-size: 30px; } .nc-label, #ncArtist, .nc-count { font-size: 22px; } }
+body.carding #osd { top: 90%; font-size: 22px; padding: 10px 24px; }

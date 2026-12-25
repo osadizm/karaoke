@@ -48,7 +48,22 @@
   };
   const saveQueue = () => { if (!CAST_RX) store.set('karaoke.web.queue', state.queue); };
 
-  function remember(item) {
+  // ---------- เพลงโปรด (เก็บในเบราว์เซอร์นี้ ใช้คลังเดียวกับหน้ารีโมตที่เปิดในเครื่องเดียวกัน) ----------
+  const FAV_KEY = 'karaoke.web.favs';
+  let favs = store.get(FAV_KEY, []);
+  const isFav = id => favs.some(f => f.id === id);
+  function toggleFav(r) {
+    if (!r) return;
+    const had = isFav(r.id);
+    favs = favs.filter(f => f.id !== r.id);
+    if (!had) favs.unshift({ id: r.id, title: r.title, channel: r.channel || '', duration: r.duration || 0, src: r.src || '', key: r.key || '' });
+    store.set(FAV_KEY, favs);
+    osd(had ? '☆ เอาออกจากเพลงโปรด: ' + r.title : '⭐ เพิ่มเป็นเพลงโปรด: ' + r.title);
+    renderResults();
+  }
+
+  function remember(it) {
+    const item = Object.assign({}, it); delete item.by;   // ชื่อคนจองเป็นของรอบนั้น ไม่เก็บในประวัติ
     state.history = [item, ...state.history.filter(h => h.id !== item.id)].slice(0, 500);
     store.set('karaoke.web.history', state.history);
   }
@@ -70,7 +85,7 @@
   }
   function updateNextbar() {
     const n = state.queue[0];
-    els.nextbar.textContent = n ? `ถัดไป: ${n.title}${state.queue.length > 1 ? `  (+${state.queue.length - 1})` : ''}` : '';
+    els.nextbar.textContent = n ? `ถัดไป: ${n.by ? n.by + ' · ' : ''}${n.title}${state.queue.length > 1 ? `  (+${state.queue.length - 1})` : ''}` : '';
   }
   const fmtTime = s => (s ? `${Math.floor(s / 60)}:${('0' + Math.floor(s % 60)).slice(-2)}` : '');
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -90,7 +105,7 @@
           if (pendingId) { player.loadVideoById(pendingId); pendingId = null; }
         },
         onStateChange: e => {
-          if (e.data === YT.PlayerState.ENDED) { if (!isNcn(state.current)) playNext(); }
+          if (e.data === YT.PlayerState.ENDED) { if (!isNcn(state.current) && !card) playNext(); }
           else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); setNeedTap(false); broadcast(); }
           else if (e.data === YT.PlayerState.PAUSED) broadcast();
         },
@@ -99,7 +114,8 @@
         onError: e => {
           const why = (e.data === 101 || e.data === 150) ? 'เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube' : 'เล่นคลิปนี้ไม่ได้';
           osd(`⚠ ${why} — ข้ามไปเพลงถัดไป`, 3000);
-          if (!isNcn(state.current)) setTimeout(playNext, 1200);
+          const bad = state.current;
+          if (!isNcn(bad) && !card) setTimeout(() => { if (state.current === bad) playNext(); }, 1200);
         },
       },
     });
@@ -209,12 +225,14 @@
     broadcast();
   }
   async function ncnKey(d) {
+    if (card) return;
     const p = ncn.player && await ncn.player; if (!p || !isNcn(state.current)) return;
     p.setKey(p.keyShift + d);
     store.set('karaoke.web.ncnkey.' + state.current.id, p.keyShift);
     ncnStatus('key');
   }
   async function ncnMelody() {
+    if (card) return;
     const p = ncn.player && await ncn.player; if (!p || !isNcn(state.current)) return;
     if (p.melodyCh >= 0) { p.setMelody(!p.melodyOn); settings.ncnMelody = p.melodyOn; saveSettings(); }
     ncnStatus('melody');
@@ -270,43 +288,75 @@
   function enqueue(r, now = false) {
     if (!r) return;
     const item = { id: r.id, title: r.title, channel: r.channel || '', duration: r.duration || 0, thumb: r.thumb || '' };
+    const by = String(r.by || '').trim().slice(0, 20); if (by) item.by = by;
     if (isNcn(r)) { item.src = 'ncn'; item.key = r.key || ''; ncnPrepare(item, !r.fromRemote); }
     remember(item);
     if (now) {
       state.queue.unshift(item);
       osd('▶ เล่นทันที: ' + item.title);
-      saveQueue(); playNext();
+      saveQueue(); playNext(true);
     } else {
       state.queue.push(item);
       saveQueue();
-      osd(`✔ จองแล้ว (คิวที่ ${state.queue.length}): ${item.title}`);
+      osd(`✔ ${item.by ? item.by + ' ' : ''}จองแล้ว (คิวที่ ${state.queue.length}): ${item.title}`);
       if (!state.current) playNext();
     }
     renderQueue(); updateNextbar();
   }
 
-  function playNext() {
+  // หน้าคั่นก่อนเริ่มเพลงถัดไป: บอกชื่อเพลง + คนร้อง ให้มีเวลาส่งไมค์
+  const CARD_SEC = 5;
+  let card = null;
+  function cancelCard() {
+    if (!card) return;
+    clearInterval(card.timer); card = null;
+    $('#nextCard').hidden = true;
+    document.body.classList.remove('carding');
+  }
+  function showCard(item) {
+    let left = CARD_SEC;
+    const tick = () => { $('#ncCount').textContent = left; };
+    $('#ncSong').textContent = item.title;
+    $('#ncArtist').textContent = item.channel || '';
+    $('#ncBy').textContent = item.by ? '🎤 ' + item.by : '';
+    $('#ncBy').hidden = !item.by;
+    $('#nextCard').hidden = false;
+    document.body.classList.add('carding'); els.osd.classList.remove('show');
+    els.nowbar.classList.add('fade');
+    tick();
+    card = { item, timer: setInterval(() => { if (--left <= 0) startCardNow(); else tick(); }, 1000) };
+    if (isNcn(item) && !ncn.files.has(item.id)) ncnPrepare(item, false);
+  }
+  function startCardNow() {
+    if (!card) return;
+    const item = card.item;
+    cancelCard(); startItem(item); broadcast();
+  }
+  function startItem(item) {
+    if (isNcn(item)) playNcn(item); else loadVideo(item.id);
+    showNow();
+  }
+
+  // direct = เล่นทันที ไม่ต้องมีหน้าคั่น
+  function playNext(direct) {
+    const had = !!state.current;
+    cancelCard();
     const item = state.queue.shift();
     saveQueue(); renderQueue(); updateNextbar();
     els.paused.hidden = true;
+    state.current = item || null;
+    els.idle.hidden = !!item;
+    stopNcn(); setNeedTap(false);
     if (!item) {
-      state.current = null;
       if (playerReady) player.stopVideo();
-      stopNcn();
       els.nowbar.classList.add('fade');
-      els.idle.hidden = false;
-      broadcast();
-      return;
-    }
-    state.current = item;
-    els.idle.hidden = true;
-    if (isNcn(item)) {
-      if (playerReady) player.stopVideo();
-      stopNcn(); playNcn(item);
+    } else if (had && direct !== true) {
+      if (playerReady && player.getPlayerState() !== YT.PlayerState.ENDED) player.stopVideo();
+      showCard(item);
     } else {
-      stopNcn(); loadVideo(item.id);
+      if (isNcn(item) && playerReady) player.stopVideo();
+      startItem(item);
     }
-    showNow();
     broadcast();
   }
 
@@ -320,6 +370,7 @@
       if (state.queue.length) return playNext();
       return osd('ยังไม่มีเพลง — พิมพ์ชื่อเพลงเพื่อค้นหา');
     }
+    if (card) return startCardNow();     // กดเล่นตอนหน้าคั่น = เริ่มเลย
     if (isNcn(state.current)) {
       if (!ncn.player) return;
       ncn.player.then(p => { p.toggle(); els.paused.hidden = !p.paused; if (!p.paused) osd('▶ เล่นต่อ', 900); broadcast(); });
@@ -330,6 +381,7 @@
     else { player.playVideo(); els.paused.hidden = true; osd('▶ เล่นต่อ', 900); }
   }
   function seek(sec) {
+    if (card) return;
     if (isNcn(state.current)) {
       if (ncn.player) ncn.player.then(p => { const t = p.seek(sec) || 0; osd(`${sec > 0 ? '⏩' : '⏪'} ${fmtTime(t) || '0:00'} / ${fmtTime(p.duration)}`, 900); });
       return;
@@ -367,7 +419,7 @@
     broadcast();
     els.qcount.textContent = state.queue.length;
     els.queue.innerHTML = state.queue.length
-      ? state.queue.map((i, n) => `<li>${esc(i.title)} <button class="rm" data-i="${n}" title="ลบออกจากคิว">✕</button></li>`).join('')
+      ? state.queue.map((i, n) => `<li>${i.by ? `<span class="by">🎤 ${esc(i.by)}</span> ` : ''}${esc(i.title)} <button class="rm" data-i="${n}" title="ลบออกจากคิว">✕</button></li>`).join('')
       : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
   }
 
@@ -416,11 +468,13 @@
   function searchLocal(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const nick = (ncn.lib && q) ? ncn.lib.search(q, 40).map(s => ({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k })) : [];
-    const nickIds = new Set(nick.map(s => s.id));
-    state.local = nick.concat(state.history.filter(s => !nickIds.has(s.id))
-      .filter(s => words.every(w => `${s.title} ${s.channel}`.toLowerCase().includes(w)))
-      .slice(0, 15)
-      .map(s => ({ ...s, cached: true })));
+    const match = s => words.every(w => `${s.title} ${s.channel}`.toLowerCase().includes(w));
+    const sung = new Set(state.history.map(s => s.id));
+    // เพลงโปรดขึ้นก่อน → เพลงจากคลัง Nick → เพลงที่เคยร้อง
+    const seen = new Set();
+    state.local = favs.filter(match).concat(nick, state.history.filter(match).slice(0, 15))
+      .filter(s => !seen.has(s.id) && seen.add(s.id))
+      .map(s => ({ ...s, cached: sung.has(s.id), thumb: s.thumb || (isNcn(s) ? '' : `https://i.ytimg.com/vi/${s.id}/mqdefault.jpg`) }));
     mergeResults();
   }
 
@@ -516,7 +570,7 @@
   function renderResults() {
     if (!state.results.length) {
       const q = els.q.value.trim();
-      els.results.innerHTML = `<div class="empty">${!q ? (state.history.length ? '' : 'พิมพ์ชื่อเพลงหรือศิลปิน') : (searchTimer || !els.searching.hidden ? 'กำลังค้นหา… (กด Enter เพื่อค้นทันที)' : 'ไม่พบเพลง')}</div>`;
+      els.results.innerHTML = `<div class="empty">${!q ? 'พิมพ์ชื่อเพลงหรือศิลปิน' : (searchTimer || !els.searching.hidden ? 'กำลังค้นหา… (กด Enter เพื่อค้นทันที)' : 'ไม่พบเพลง')}</div>`;
       return;
     }
     els.results.innerHTML = state.results.map((r, i) => `
@@ -526,6 +580,7 @@
           <div class="t">${esc(r.title)}</div>
           <div class="m">${isNcn(r) ? '<span class="badge nick">Nick</span>' : ''}${r.cached ? '<span class="badge">เคยร้อง</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}${isNcn(r) ? ' · #' + esc(r.id.slice(4)) : ''}</div>
         </div>
+        <button class="star${isFav(r.id) ? ' on' : ''}" title="เพลงโปรด (Tab)">${isFav(r.id) ? '★' : '☆'}</button>
         ${isTouch ? '<button class="tbtn playnow">▶ เล่นเลย</button>' : ''}
       </li>`).join('');
     els.results.children[state.sel]?.scrollIntoView({ block: 'nearest' });
@@ -604,7 +659,7 @@
     if (k === 'F10' || k === 'F8') { e.preventDefault(); connectNcn(e.shiftKey); return; }
     if (ncn.perm && (k === 'Enter' || k === ' ')) { e.preventDefault(); grantNcnPermission(); return; }
     if (isNcn(state.current) && e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); ncnKey(k === 'ArrowUp' ? 1 : -1); return; }
-    if (isNcn(state.current) && k === 'Tab') { e.preventDefault(); ncnMelody(); return; }
+    if (isNcn(state.current) && k === 'Tab' && els.search.hidden) { e.preventDefault(); ncnMelody(); return; }
     if (k === 'F11') return;
     if (!els.help.hidden && k === 'Escape') { els.help.hidden = true; return; }
 
@@ -618,7 +673,7 @@
         case 'PageDown': e.preventDefault(); moveSel(5); return;
         case 'PageUp': e.preventDefault(); moveSel(-5); return;
         case 'Enter': e.preventDefault(); onEnter(e.ctrlKey || e.metaKey || e.shiftKey); return;
-        case 'Tab': e.preventDefault(); return;
+        case 'Tab': e.preventDefault(); toggleFav(state.results[state.sel]); return;
         case 'F2': e.preventDefault(); settings.suffix = !settings.suffix; saveSettings(); renderSuffix(); if (els.q.value.trim()) searchYT(els.q.value.trim()); return;
         case 'F4': e.preventDefault(); clearQueue(); return;
       }
@@ -635,6 +690,7 @@
       case 'Tab': e.preventDefault(); osd('เวอร์ชันเว็บแยกช่องเสียงไม่ได้ — ใช้เวอร์ชันรันในเครื่องถ้าต้องการตัดเสียงร้อง', 2600); return;
       case 'End': e.preventDefault(); skip(); return;
       case 'Home': e.preventDefault();
+        if (card) return;
         if (isNcn(state.current)) { if (ncn.player) ncn.player.then(p => { p.restart(); osd('⏮ เริ่มเพลงใหม่'); }); }
         else if (state.current && playerReady) { player.seekTo(0, true); osd('⏮ เริ่มเพลงใหม่'); }
         return;
@@ -654,6 +710,7 @@
   els.results.addEventListener('click', e => {
     const li = e.target.closest('li'); if (!li) return;
     state.sel = [...els.results.children].indexOf(li);
+    if (e.target.closest('.star')) { toggleFav(state.results[state.sel]); return; }
     enqueue(state.results[state.sel], !!e.target.closest('.playnow'));
     closeSearch();
   });
@@ -947,10 +1004,10 @@
   }
 
   function stateMsg() {
-    const pick = i => i && { id: i.id, title: i.title, channel: i.channel || '', duration: i.duration || 0, src: i.src || 'yt', key: i.key || '' };
+    const pick = i => i && { id: i.id, title: i.title, channel: i.channel || '', duration: i.duration || 0, src: i.src || 'yt', key: i.key || '', by: i.by || '' };
     let paused = false;
     try {
-      paused = isNcn(state.current) ? !els.paused.hidden : (playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING);
+      paused = card ? true : isNcn(state.current) ? !els.paused.hidden : (playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING);
     } catch { /* ignore */ }
     return { t: 'state', current: pick(state.current), queue: state.queue.map(pick), paused, nick: CAST_RX ? cast.nick : (ncn.lib ? ncn.lib.index.length : 0), ncnStatus: isNcn(state.current) ? $('#ncnStatus').textContent : '' };
   }
@@ -971,7 +1028,7 @@
     }
     if (d.t === 'add' && d.song && /^ncn:/.test(d.song.id) && CAST_RX) {
       const g = d.song;
-      enqueue({ id: String(g.id).slice(0, 160), src: 'ncn', title: String(g.title || '').slice(0, 200), channel: String(g.channel || '').slice(0, 100), key: String(g.key || '').slice(0, 8), fromRemote: true }, !!d.now);
+      enqueue({ id: String(g.id).slice(0, 160), src: 'ncn', title: String(g.title || '').slice(0, 200), channel: String(g.channel || '').slice(0, 100), key: String(g.key || '').slice(0, 8), by: g.by, fromRemote: true }, !!d.now);
       return;
     }
     if (d.t === 'ncnSearch') {
@@ -981,7 +1038,7 @@
     }
     if (d.t === 'add' && d.song && /^ncn:/.test(d.song.id)) {
       const s = ncn.lib && ncn.lib.get(String(d.song.id).slice(4));
-      if (s) enqueue({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k, fromRemote: true }, !!d.now);
+      if (s) enqueue({ id: 'ncn:' + s.id, src: 'ncn', title: s.t, channel: s.a, key: s.k, by: d.song.by, fromRemote: true }, !!d.now);
       return;
     }
     if (d.t === 'key') { ncnKey(d.d > 0 ? 1 : -1); return; }
@@ -991,11 +1048,12 @@
       const song = {
         id: d.song.id, title: String(d.song.title || d.song.id).slice(0, 200),
         channel: String(d.song.channel || '').slice(0, 100), duration: +d.song.duration || 0,
-        thumb: `https://i.ytimg.com/vi/${d.song.id}/mqdefault.jpg`,
+        thumb: `https://i.ytimg.com/vi/${d.song.id}/mqdefault.jpg`, by: d.song.by,
       };
       enqueue(song, !!d.now);
     } else if (d.t === 'remove') {
-      const i = state.queue.findIndex(q => q.id === d.id);
+      // เพลงเดียวกันอาจถูกจองหลายคน → ลบให้ตรงแถวที่กด
+      const at = state.queue[d.i], i = at && at.id === d.id ? d.i : state.queue.findIndex(q => q.id === d.id);
       if (i >= 0) { const [r] = state.queue.splice(i, 1); saveQueue(); renderQueue(); updateNextbar(); osd('🗑 ลบออกจากคิว: ' + r.title); }
     } else if (d.t === 'pause') togglePause();
     else if (d.t === 'next') skip();
@@ -1079,6 +1137,7 @@
   function handoff(c) {
     if (cast.handed) return;
     cast.handed = true;
+    cancelCard();
     const items = (state.current ? [state.current] : []).concat(state.queue);
     // หยุดเล่นบนคอม แล้วย้ายคิวไปทีวี
     state.current = null; state.queue = []; saveQueue();

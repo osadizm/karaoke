@@ -37,11 +37,23 @@
     li img { width: 96px; height: 54px; object-fit: cover; border-radius: 6px; background: #222; flex-shrink: 0; }
     .info { flex: 1; min-width: 0; }
     .t { font-size: 15px; line-height: 1.3; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
-    .m { font-size: 12px; opacity: .6; margin-top: 2px; }
+    .m { font-size: 12px; opacity: .75; margin-top: 2px; }
     .acts { display: flex; flex-direction: column; gap: 6px; flex-shrink: 0; }
     .acts button { padding: 6px 10px; font-size: 14px; }
     .add { background: #6a1b9a; border-color: #ab47bc; }
     li.sel { background: rgba(255, 79, 216, .18); outline: 2px solid #ff4fd8; border-radius: 10px; }
+    .chips { display: flex; gap: 8px; margin-top: 10px; }
+    .chips button { flex: 1; min-width: 0; height: 44px; font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .chips button.on { background: rgba(255,210,63,.25); border-color: #ffd23f; }
+    .star { width: 44px; height: 48px; flex-shrink: 0; background: none; border: 0; font-size: 26px; opacity: .55; padding: 0; }
+    .star.on { color: #ffd23f; opacity: 1; }
+    .by { color: #ffd23f; }
+    .m .by { font-size: 13px; }
+    #nameBox { position: fixed; top: 0; right: 0; bottom: 0; left: 0; z-index: 20; background: rgba(5,0,15,.88); display: flex; align-items: flex-start; justify-content: center; padding: 12vh 20px 0; }
+    #nameForm { display: block; width: 100%; max-width: 360px; text-align: center; background: #1d0838; border: 1px solid rgba(255,255,255,.2); border-radius: 18px; padding: 18px; }
+    #nameForm h2 { margin: 0 0 4px; } #nameForm p { margin: 0 0 14px; font-size: 14px; opacity: .8; }
+    #nameInput { width: 100%; font: inherit; font-size: 24px; text-align: center; color: #fff; padding: 10px; background: rgba(255,255,255,.08); border: 2px solid #ff4fd8; border-radius: 12px; outline: none; }
+    #nameForm button { width: 100%; height: 50px; margin-top: 10px; font-size: 18px; }
     .num { width: 24px; text-align: center; opacity: .6; flex-shrink: 0; }
     .rm { padding: 6px 12px; color: #e57373; }
     .empty { opacity: .55; padding: 14px; font-size: 15px; text-align: center; }
@@ -97,6 +109,7 @@
         <input id="q" type="search" enterkeyhint="search" autocomplete="off" autocorrect="off" spellcheck="false" placeholder="ค้นหาชื่อเพลง / ศิลปิน">
         <button class="go" type="submit">ค้นหา</button>
       </form>
+      <div class="chips"><button id="btnFavs" type="button">⭐ เพลงโปรด (<span id="favCount">0</span>)</button><button id="btnName" type="button">🎤 ใส่ชื่อ</button></div>
       <label class="opt"><input type="checkbox" id="suffix" checked> เติมคำว่า "karaoke" ต่อท้ายคำค้นอัตโนมัติ</label>
     </header>
 
@@ -114,6 +127,15 @@
       <button id="btnPlay" title="เล่น / หยุด">⏯</button>
       <button id="btnNext" title="เพลงถัดไป">⏭</button>
     </div>
+  </div>
+  <div id="nameBox" hidden>
+    <form id="nameForm">
+      <h2>คุณชื่ออะไร?</h2>
+      <p>ชื่อจะขึ้นในคิวและบนจอตอนถึงเพลงของคุณ</p>
+      <input id="nameInput" maxlength="20" autocomplete="off" enterkeyhint="done" placeholder="ชื่อเล่น">
+      <button type="submit" class="go">ตกลง</button>
+      <button type="button" id="nameSkip">ข้าม</button>
+    </form>
   </div>
   <pre id="jserr" style="display:none;white-space:pre-wrap;color:#ffb74d;font-size:12px;padding:8px"></pre>
   <div id="toast"></div>

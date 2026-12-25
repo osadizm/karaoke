@@ -94,7 +94,21 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   const saveQueue = () => {
     if (!CAST_RX) store.set("karaoke.web.queue", state.queue);
   };
-  function remember(item) {
+  const FAV_KEY = "karaoke.web.favs";
+  let favs = store.get(FAV_KEY, []);
+  const isFav = (id) => favs.some((f) => f.id === id);
+  function toggleFav(r) {
+    if (!r) return;
+    const had = isFav(r.id);
+    favs = favs.filter((f) => f.id !== r.id);
+    if (!had) favs.unshift({ id: r.id, title: r.title, channel: r.channel || "", duration: r.duration || 0, src: r.src || "", key: r.key || "" });
+    store.set(FAV_KEY, favs);
+    osd(had ? "☆ เอาออกจากเพลงโปรด: " + r.title : "⭐ เพิ่มเป็นเพลงโปรด: " + r.title);
+    renderResults();
+  }
+  function remember(it) {
+    const item = Object.assign({}, it);
+    delete item.by;
     state.history = [item, ...state.history.filter((h) => h.id !== item.id)].slice(0, 500);
     store.set("karaoke.web.history", state.history);
   }
@@ -114,7 +128,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   }
   function updateNextbar() {
     const n = state.queue[0];
-    els.nextbar.textContent = n ? "ถัดไป: ".concat(n.title).concat(state.queue.length > 1 ? "  (+".concat(state.queue.length - 1, ")") : "") : "";
+    els.nextbar.textContent = n ? "ถัดไป: ".concat(n.by ? n.by + " · " : "").concat(n.title).concat(state.queue.length > 1 ? "  (+".concat(state.queue.length - 1, ")") : "") : "";
   }
   const fmtTime = (s) => s ? "".concat(Math.floor(s / 60), ":").concat(("0" + Math.floor(s % 60)).slice(-2)) : "";
   const esc = (s) => String(s != null ? s : "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
@@ -136,7 +150,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         },
         onStateChange: (e) => {
           if (e.data === YT.PlayerState.ENDED) {
-            if (!isNcn(state.current)) playNext();
+            if (!isNcn(state.current) && !card) playNext();
           } else if (e.data === YT.PlayerState.PLAYING) {
             els.paused.hidden = true;
             hideCaptions();
@@ -149,7 +163,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         onError: (e) => {
           const why = e.data === 101 || e.data === 150 ? "เจ้าของคลิปไม่อนุญาตให้เล่นนอก YouTube" : "เล่นคลิปนี้ไม่ได้";
           osd("⚠ ".concat(why, " — ข้ามไปเพลงถัดไป"), 3e3);
-          if (!isNcn(state.current)) setTimeout(playNext, 1200);
+          const bad = state.current;
+          if (!isNcn(bad) && !card) setTimeout(() => {
+            if (state.current === bad) playNext();
+          }, 1200);
         }
       }
     });
@@ -274,6 +291,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     broadcast();
   }
   async function ncnKey(d) {
+    if (card) return;
     const p = ncn.player && await ncn.player;
     if (!p || !isNcn(state.current)) return;
     p.setKey(p.keyShift + d);
@@ -281,6 +299,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     ncnStatus("key");
   }
   async function ncnMelody() {
+    if (card) return;
     const p = ncn.player && await ncn.player;
     if (!p || !isNcn(state.current)) return;
     if (p.melodyCh >= 0) {
@@ -353,6 +372,8 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function enqueue(r, now = false) {
     if (!r) return;
     const item = { id: r.id, title: r.title, channel: r.channel || "", duration: r.duration || 0, thumb: r.thumb || "" };
+    const by = String(r.by || "").trim().slice(0, 20);
+    if (by) item.by = by;
     if (isNcn(r)) {
       item.src = "ncn";
       item.key = r.key || "";
@@ -363,42 +384,79 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       state.queue.unshift(item);
       osd("▶ เล่นทันที: " + item.title);
       saveQueue();
-      playNext();
+      playNext(true);
     } else {
       state.queue.push(item);
       saveQueue();
-      osd("✔ จองแล้ว (คิวที่ ".concat(state.queue.length, "): ").concat(item.title));
+      osd("✔ ".concat(item.by ? item.by + " " : "", "จองแล้ว (คิวที่ ").concat(state.queue.length, "): ").concat(item.title));
       if (!state.current) playNext();
     }
     renderQueue();
     updateNextbar();
   }
-  function playNext() {
+  const CARD_SEC = 5;
+  let card = null;
+  function cancelCard() {
+    if (!card) return;
+    clearInterval(card.timer);
+    card = null;
+    $("#nextCard").hidden = true;
+    document.body.classList.remove("carding");
+  }
+  function showCard(item) {
+    let left = CARD_SEC;
+    const tick = () => {
+      $("#ncCount").textContent = left;
+    };
+    $("#ncSong").textContent = item.title;
+    $("#ncArtist").textContent = item.channel || "";
+    $("#ncBy").textContent = item.by ? "🎤 " + item.by : "";
+    $("#ncBy").hidden = !item.by;
+    $("#nextCard").hidden = false;
+    document.body.classList.add("carding");
+    els.osd.classList.remove("show");
+    els.nowbar.classList.add("fade");
+    tick();
+    card = { item, timer: setInterval(() => {
+      if (--left <= 0) startCardNow();
+      else tick();
+    }, 1e3) };
+    if (isNcn(item) && !ncn.files.has(item.id)) ncnPrepare(item, false);
+  }
+  function startCardNow() {
+    if (!card) return;
+    const item = card.item;
+    cancelCard();
+    startItem(item);
+    broadcast();
+  }
+  function startItem(item) {
+    if (isNcn(item)) playNcn(item);
+    else loadVideo(item.id);
+    showNow();
+  }
+  function playNext(direct) {
+    const had = !!state.current;
+    cancelCard();
     const item = state.queue.shift();
     saveQueue();
     renderQueue();
     updateNextbar();
     els.paused.hidden = true;
+    state.current = item || null;
+    els.idle.hidden = !!item;
+    stopNcn();
+    setNeedTap(false);
     if (!item) {
-      state.current = null;
       if (playerReady) player.stopVideo();
-      stopNcn();
       els.nowbar.classList.add("fade");
-      els.idle.hidden = false;
-      broadcast();
-      return;
-    }
-    state.current = item;
-    els.idle.hidden = true;
-    if (isNcn(item)) {
-      if (playerReady) player.stopVideo();
-      stopNcn();
-      playNcn(item);
+    } else if (had && direct !== true) {
+      if (playerReady && player.getPlayerState() !== YT.PlayerState.ENDED) player.stopVideo();
+      showCard(item);
     } else {
-      stopNcn();
-      loadVideo(item.id);
+      if (isNcn(item) && playerReady) player.stopVideo();
+      startItem(item);
     }
-    showNow();
     broadcast();
   }
   function skip() {
@@ -411,6 +469,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       if (state.queue.length) return playNext();
       return osd("ยังไม่มีเพลง — พิมพ์ชื่อเพลงเพื่อค้นหา");
     }
+    if (card) return startCardNow();
     if (isNcn(state.current)) {
       if (!ncn.player) return;
       ncn.player.then((p) => {
@@ -432,6 +491,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
   }
   function seek(sec) {
+    if (card) return;
     if (isNcn(state.current)) {
       if (ncn.player) ncn.player.then((p) => {
         const t2 = p.seek(sec) || 0;
@@ -477,7 +537,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function renderQueue() {
     broadcast();
     els.qcount.textContent = state.queue.length;
-    els.queue.innerHTML = state.queue.length ? state.queue.map((i, n) => "<li>".concat(esc(i.title), ' <button class="rm" data-i="').concat(n, '" title="ลบออกจากคิว">✕</button></li>')).join("") : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
+    els.queue.innerHTML = state.queue.length ? state.queue.map((i, n) => "<li>".concat(i.by ? '<span class="by">🎤 '.concat(esc(i.by), "</span> ") : "").concat(esc(i.title), ' <button class="rm" data-i="').concat(n, '" title="ลบออกจากคิว">✕</button></li>')).join("") : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
   }
   const CACHE_KEY = "karaoke.web.searchcache";
   const searchCache = store.get(CACHE_KEY, {});
@@ -525,8 +585,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function searchLocal(q) {
     const words = q.toLowerCase().split(/\s+/).filter(Boolean);
     const nick = ncn.lib && q ? ncn.lib.search(q, 40).map((s) => ({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k })) : [];
-    const nickIds = new Set(nick.map((s) => s.id));
-    state.local = nick.concat(state.history.filter((s) => !nickIds.has(s.id)).filter((s) => words.every((w) => "".concat(s.title, " ").concat(s.channel).toLowerCase().includes(w))).slice(0, 15).map((s) => __spreadProps(__spreadValues({}, s), { cached: true })));
+    const match = (s) => words.every((w) => "".concat(s.title, " ").concat(s.channel).toLowerCase().includes(w));
+    const sung = new Set(state.history.map((s) => s.id));
+    const seen = /* @__PURE__ */ new Set();
+    state.local = favs.filter(match).concat(nick, state.history.filter(match).slice(0, 15)).filter((s) => !seen.has(s.id) && seen.add(s.id)).map((s) => __spreadProps(__spreadValues({}, s), { cached: sung.has(s.id), thumb: s.thumb || (isNcn(s) ? "" : "https://i.ytimg.com/vi/".concat(s.id, "/mqdefault.jpg")) }));
     mergeResults();
   }
   const isoDur = (s) => {
@@ -633,10 +695,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     var _a;
     if (!state.results.length) {
       const q = els.q.value.trim();
-      els.results.innerHTML = '<div class="empty">'.concat(!q ? state.history.length ? "" : "พิมพ์ชื่อเพลงหรือศิลปิน" : searchTimer || !els.searching.hidden ? "กำลังค้นหา… (กด Enter เพื่อค้นทันที)" : "ไม่พบเพลง", "</div>");
+      els.results.innerHTML = '<div class="empty">'.concat(!q ? "พิมพ์ชื่อเพลงหรือศิลปิน" : searchTimer || !els.searching.hidden ? "กำลังค้นหา… (กด Enter เพื่อค้นทันที)" : "ไม่พบเพลง", "</div>");
       return;
     }
-    els.results.innerHTML = state.results.map((r, i) => '\n      <li class="'.concat(i === state.sel ? "sel" : "", '">\n        ').concat(isNcn(r) ? '<div class="ncnthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="'.concat(esc(r.thumb), '" alt="" loading="lazy">'), '\n        <div>\n          <div class="t">').concat(esc(r.title), '</div>\n          <div class="m">').concat(isNcn(r) ? '<span class="badge nick">Nick</span>' : "").concat(r.cached ? '<span class="badge">เคยร้อง</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "").concat(isNcn(r) ? " · #" + esc(r.id.slice(4)) : "", "</div>\n        </div>\n        ").concat(isTouch ? '<button class="tbtn playnow">▶ เล่นเลย</button>' : "", "\n      </li>")).join("");
+    els.results.innerHTML = state.results.map((r, i) => '\n      <li class="'.concat(i === state.sel ? "sel" : "", '">\n        ').concat(isNcn(r) ? '<div class="ncnthumb">🎹<small>'.concat(esc(r.key || ""), "</small></div>") : '<img src="'.concat(esc(r.thumb), '" alt="" loading="lazy">'), '\n        <div>\n          <div class="t">').concat(esc(r.title), '</div>\n          <div class="m">').concat(isNcn(r) ? '<span class="badge nick">Nick</span>' : "").concat(r.cached ? '<span class="badge">เคยร้อง</span>' : "").concat(esc(fmtTime(r.duration)), " ").concat(r.channel ? "· " + esc(r.channel) : "").concat(isNcn(r) ? " · #" + esc(r.id.slice(4)) : "", '</div>\n        </div>\n        <button class="star').concat(isFav(r.id) ? " on" : "", '" title="เพลงโปรด (Tab)">').concat(isFav(r.id) ? "★" : "☆", "</button>\n        ").concat(isTouch ? '<button class="tbtn playnow">▶ เล่นเลย</button>' : "", "\n      </li>")).join("");
     (_a = els.results.children[state.sel]) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
   }
   function moveSel(d) {
@@ -747,7 +809,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       ncnKey(k === "ArrowUp" ? 1 : -1);
       return;
     }
-    if (isNcn(state.current) && k === "Tab") {
+    if (isNcn(state.current) && k === "Tab" && els.search.hidden) {
       e.preventDefault();
       ncnMelody();
       return;
@@ -786,6 +848,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
           return;
         case "Tab":
           e.preventDefault();
+          toggleFav(state.results[state.sel]);
           return;
         case "F2":
           e.preventDefault();
@@ -828,6 +891,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         return;
       case "Home":
         e.preventDefault();
+        if (card) return;
         if (isNcn(state.current)) {
           if (ncn.player) ncn.player.then((p) => {
             p.restart();
@@ -882,6 +946,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     const li = e.target.closest("li");
     if (!li) return;
     state.sel = [...els.results.children].indexOf(li);
+    if (e.target.closest(".star")) {
+      toggleFav(state.results[state.sel]);
+      return;
+    }
     enqueue(state.results[state.sel], !!e.target.closest(".playnow"));
     closeSearch();
   });
@@ -1253,10 +1321,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     });
   }
   function stateMsg() {
-    const pick = (i) => i && { id: i.id, title: i.title, channel: i.channel || "", duration: i.duration || 0, src: i.src || "yt", key: i.key || "" };
+    const pick = (i) => i && { id: i.id, title: i.title, channel: i.channel || "", duration: i.duration || 0, src: i.src || "yt", key: i.key || "", by: i.by || "" };
     let paused = false;
     try {
-      paused = isNcn(state.current) ? !els.paused.hidden : playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING;
+      paused = card ? true : isNcn(state.current) ? !els.paused.hidden : playerReady && player.getPlayerState() !== YT.PlayerState.PLAYING;
     } catch (e) {
     }
     return { t: "state", current: pick(state.current), queue: state.queue.map(pick), paused, nick: CAST_RX ? cast.nick : ncn.lib ? ncn.lib.index.length : 0, ncnStatus: isNcn(state.current) ? $("#ncnStatus").textContent : "" };
@@ -1291,7 +1359,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     if (d.t === "add" && d.song && /^ncn:/.test(d.song.id) && CAST_RX) {
       const g = d.song;
-      enqueue({ id: String(g.id).slice(0, 160), src: "ncn", title: String(g.title || "").slice(0, 200), channel: String(g.channel || "").slice(0, 100), key: String(g.key || "").slice(0, 8), fromRemote: true }, !!d.now);
+      enqueue({ id: String(g.id).slice(0, 160), src: "ncn", title: String(g.title || "").slice(0, 200), channel: String(g.channel || "").slice(0, 100), key: String(g.key || "").slice(0, 8), by: g.by, fromRemote: true }, !!d.now);
       return;
     }
     if (d.t === "ncnSearch") {
@@ -1304,7 +1372,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
     }
     if (d.t === "add" && d.song && /^ncn:/.test(d.song.id)) {
       const s = ncn.lib && ncn.lib.get(String(d.song.id).slice(4));
-      if (s) enqueue({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k, fromRemote: true }, !!d.now);
+      if (s) enqueue({ id: "ncn:" + s.id, src: "ncn", title: s.t, channel: s.a, key: s.k, by: d.song.by, fromRemote: true }, !!d.now);
       return;
     }
     if (d.t === "key") {
@@ -1325,11 +1393,12 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
         title: String(d.song.title || d.song.id).slice(0, 200),
         channel: String(d.song.channel || "").slice(0, 100),
         duration: +d.song.duration || 0,
-        thumb: "https://i.ytimg.com/vi/".concat(d.song.id, "/mqdefault.jpg")
+        thumb: "https://i.ytimg.com/vi/".concat(d.song.id, "/mqdefault.jpg"),
+        by: d.song.by
       };
       enqueue(song, !!d.now);
     } else if (d.t === "remove") {
-      const i = state.queue.findIndex((q) => q.id === d.id);
+      const at = state.queue[d.i], i = at && at.id === d.id ? d.i : state.queue.findIndex((q) => q.id === d.id);
       if (i >= 0) {
         const [r] = state.queue.splice(i, 1);
         saveQueue();
@@ -1447,6 +1516,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   function handoff(c) {
     if (cast.handed) return;
     cast.handed = true;
+    cancelCard();
     const items = (state.current ? [state.current] : []).concat(state.queue);
     state.current = null;
     state.queue = [];

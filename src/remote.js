@@ -1,7 +1,8 @@
 // รีโมตคาราโอเกะ (มือถือ) — ค้นหา/จองเพลง แล้วส่งไปที่จอเล่นผ่าน WebRTC (PeerJS)
 (() => {
   'use strict';
-  const $ = s => document.querySelector(s);
+  // หาองค์ประกอบไม่เจอ (remote.html เป็นเวอร์ชันเก่า) → ใช้ตัวสำรองที่มองไม่เห็น หน้าจะได้ไม่พัง
+  const $ = s => document.querySelector(s) || document.createElement('div');
   const CFG = window.KARAOKE_CONFIG || {};
   const PEER_PREFIX = 'osk-karaoke-';
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -16,6 +17,20 @@
   function toast(t, ms = 1800) {
     const el = $('#toast'); el.textContent = t; el.classList.add('show');
     clearTimeout(toastTimer); toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  // ---------- เพลงโปรด (เก็บในมือถือเครื่องนี้) ----------
+  const FAV_KEY = 'karaoke.web.favs';
+  let favs = store.get(FAV_KEY, []);
+  const isFav = id => favs.some(f => f.id === id);
+  const starBtn = (id, cls) => `<button class="star ${cls || ''}${isFav(id) ? ' on' : ''}" title="เพลงโปรด">${isFav(id) ? '★' : '☆'}</button>`;
+  function toggleFav(r) {
+    if (!r) return;
+    const had = isFav(r.id);
+    favs = favs.filter(f => f.id !== r.id);
+    if (!had) favs.unshift({ id: r.id, title: r.title, channel: r.channel || '', duration: r.duration || 0, src: r.src === 'ncn' ? 'ncn' : '', key: r.key || '' });
+    store.set(FAV_KEY, favs);
+    toast(had ? 'เอาออกจากเพลงโปรดแล้ว' : '⭐ เพิ่มเป็นเพลงโปรดแล้ว');
+    $('#favCount').textContent = favs.length;
   }
   function status(t, cls) { const el = $('#status'); el.textContent = t; el.className = cls || ''; }
 
@@ -118,7 +133,7 @@
     $('#nowTitle').textContent = d.current ? d.current.title : '— ยังไม่มีเพลง —';
     const isN = d.current && d.current.src === 'ncn';
     document.querySelectorAll('.nc').forEach(b => { b.hidden = !isN; });
-    $('#nowSub').textContent = isN ? d.ncnStatus || '' : '';
+    $('#nowSub').textContent = [d.current && d.current.by ? '🎤 ' + d.current.by : '', isN ? d.ncnStatus || '' : ''].filter(Boolean).join(' · ');
     $('#btnPlay').textContent = d.current && !d.paused ? '⏸' : '▶️';
     $('#qcount').textContent = d.queue.length;
     $('#queue').innerHTML = d.queue.length
@@ -126,14 +141,17 @@
         <li>
           <div class="num">${i + 1}</div>
           ${s.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(s.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(s.id)}/mqdefault.jpg" alt="" loading="lazy">`}
-          <div class="info"><div class="t">${esc(s.title)}</div><div class="m">${s.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(s.duration))}</div></div>
-          <button class="rm" data-id="${esc(s.id)}">✕</button>
+          <div class="info"><div class="t">${esc(s.title)}</div><div class="m">${s.by ? `<span class="by">🎤 ${esc(s.by)}</span> ` : ''}${s.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(s.duration))}</div></div>
+          ${starBtn(s.id)}
+          <button class="rm" data-i="${i}" data-id="${esc(s.id)}">✕</button>
         </li>`).join('')
       : '<div class="empty">ยังไม่มีเพลงในคิว</div>';
   }
   $('#queue').addEventListener('click', e => {
+    const st = e.target.closest('.star');
+    if (st) { toggleFav(last.queue[[...$('#queue').children].indexOf(st.closest('li'))]); onState(last); if (results.length) renderResults(); return; }
     const b = e.target.closest('.rm'); if (!b) return;
-    if (send({ t: 'remove', id: b.dataset.id })) toast('ลบออกจากคิวแล้ว');
+    if (send({ t: 'remove', id: b.dataset.id, i: +b.dataset.i })) toast('ลบออกจากคิวแล้ว');
   });
   $('#btnPlay').onclick = () => send({ t: 'pause' });
   $('#btnMelody').onclick = () => send({ t: 'melody' });
@@ -147,7 +165,7 @@
   const searchUrl = (CFG.searchUrl || '').replace(/\/+$/, '');
   $('#suffix').checked = store.get('karaoke.remote.suffix', true);
   $('#suffix').onchange = () => store.set('karaoke.remote.suffix', $('#suffix').checked);
-  let results = [], sel = 0, lastQ = null;
+  let results = [], sel = 0, lastQ = null, showingFavs = false, searchSeq = 0;
   // ใช้บนคอม/มีแป้นพิมพ์ (หรือฝังในหน้าคอมตอนแคสต์) → ไม่ต้องเก็บคีย์บอร์ดหลังค้นหา
   const EMBED = new URLSearchParams(location.search).get('embed') === '1';
   const fineKb = EMBED || (window.matchMedia && matchMedia('(pointer: fine)').matches);
@@ -169,13 +187,16 @@
   async function doSearch() {
     let q = $('#q').value.trim();
     if (!q) return;
-    lastQ = q; sel = 0;
+    lastQ = q; sel = 0; showingFavs = false;
+    $('#resultsTitle').textContent = 'ผลการค้นหา'; $('#btnFavs').classList.remove('on');
     const nickP = searchNick(q);
     if (!fineKb) $('#q').blur();    // มือถือ: เก็บคีย์บอร์ด
     if ($('#suffix').checked && !/karaoke|คาราโอเกะ/i.test(q)) q += ' karaoke';
     $('#resultsTitle').hidden = false;
     $('#results').innerHTML = '<div class="empty">กำลังค้นหา…</div>';
+    const seq = ++searchSeq;
     const [nick, yt] = await Promise.all([nickP, search(q).then(r => ({ r }), err => ({ err }))]);
+    if (showingFavs || seq !== searchSeq) return;     // เปลี่ยนไปดูอย่างอื่นแล้วระหว่างรอ
     results = nick.concat(yt.r || []);
     if (results.length || !yt.err) renderResults();
     else $('#results').innerHTML = `<div class="empty">⚠ ${esc(yt.err.message)}</div>`;
@@ -203,22 +224,60 @@
       <li class="${i === sel ? 'sel' : ''}">
         ${r.src === 'ncn' ? `<div class="nthumb">🎹<small>${esc(r.key || '')}</small></div>` : `<img src="https://i.ytimg.com/vi/${esc(r.id)}/mqdefault.jpg" alt="" loading="lazy">`}
         <div class="info"><div class="t">${esc(r.title)}</div><div class="m">${r.src === 'ncn' ? '<span class="nb">Nick</span>' : ''}${esc(fmtTime(r.duration))} ${r.channel ? '· ' + esc(r.channel) : ''}</div></div>
+        ${starBtn(r.id)}
         <div class="acts">
           <button class="add" data-i="${i}">+ จอง</button>
           <button class="now" data-i="${i}">▶ เลย</button>
         </div>
-      </li>`).join('') : '<div class="empty">ไม่พบเพลง</div>';
+      </li>`).join('') : `<div class="empty">${showingFavs ? 'ยังไม่มีเพลงโปรด — แตะ ☆ ที่เพลงที่ชอบเพื่อเก็บไว้ตรงนี้' : 'ไม่พบเพลง'}</div>`;
   }
   function addSong(r, now) {
     if (!r) return;
-    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src, key: r.key || '' }, now })) {
+    if (r.src === 'ncn' && isOpen() && !last.nick) return toast('จอเล่นยังไม่ได้เชื่อมคลังเพลง Nick');
+    if (send({ t: 'add', song: { id: r.id, title: r.title, channel: r.channel, duration: r.duration, src: r.src, key: r.key || '', by: EMBED ? '' : store.get(NAME_KEY, '') }, now })) {
       toast(now ? '▶ เล่นทันที: ' + r.title : `✔ จองแล้ว (คิวที่ ${last.queue.length + 1})`);
     }
   }
   $('#results').addEventListener('click', e => {
     const b = e.target.closest('button'); if (!b) return;
+    if (b.classList.contains('star')) {
+      toggleFav(results[[...$('#results').children].indexOf(b.closest('li'))]);
+      renderResults(); onState(last); return;                 // ไม่ลบแถวทันที เผื่อแตะพลาดจะได้แตะคืน
+    }
     addSong(results[+b.dataset.i], b.classList.contains('now'));
   });
+
+  function showFavs() {
+    showingFavs = true; lastQ = null; sel = 0;
+    results = favs.slice();
+    $('#resultsTitle').hidden = false; $('#resultsTitle').textContent = '⭐ เพลงโปรดของฉัน';
+    $('#btnFavs').classList.add('on');
+    renderResults();
+  }
+  function hideFavs() {
+    showingFavs = false; results = [];
+    $('#btnFavs').classList.remove('on'); $('#resultsTitle').hidden = true; $('#results').innerHTML = '';
+  }
+  $('#btnFavs').onclick = () => (showingFavs ? hideFavs() : showFavs());
+  $('#favCount').textContent = favs.length;
+
+  // ---------- ชื่อคนจอง ----------
+  const NAME_KEY = 'karaoke.remote.name';
+  function renderName() { $('#btnName').textContent = '🎤 ' + (store.get(NAME_KEY, '') || 'ใส่ชื่อ'); }
+  function askName() {
+    $('#nameInput').value = store.get(NAME_KEY, '') || '';
+    $('#nameBox').hidden = false; $('#nameInput').focus();
+  }
+  function saveName(v) {
+    store.set(NAME_KEY, String(v).trim().slice(0, 20));
+    $('#nameBox').hidden = true; $('#nameInput').blur(); renderName();
+  }
+  $('#btnName').onclick = askName;
+  $('#nameForm').addEventListener('submit', e => { e.preventDefault(); saveName($('#nameInput').value); });
+  $('#nameSkip').onclick = () => saveName(store.get(NAME_KEY, '') || '');
+  renderName();
+  if (EMBED) $('#btnName').hidden = true;
+  else if (store.get(NAME_KEY, null) === null) askName();     // ถามครั้งแรกครั้งเดียว
 
   // ---------- แป้นพิมพ์ (คอม / ตอนแคสต์): พิมพ์ → ↑↓ เลือก → Enter จอง ----------
   function moveSel(d) {
@@ -234,6 +293,7 @@
     handleKey({ key, ctrlKey: !!m.ctrl, metaKey: false, altKey: false, shiftKey: !!m.shift, preventDefault() {}, fromParent: true });
   };
   function handleKey(e) {
+    if (document.activeElement === $('#nameInput')) return;
     const q = $('#q'), k = e.key, inQ = document.activeElement === q || (e.fromParent && k === 'Enter');
     if (k === 'ArrowDown' && !e.shiftKey && results.length) { e.preventDefault(); moveSel(1); return; }
     if (k === 'ArrowUp' && !e.shiftKey && results.length) { e.preventDefault(); moveSel(-1); return; }
@@ -241,7 +301,7 @@
       e.preventDefault();
       const v = q.value.trim();
       if (v && v !== lastQ) doSearch();
-      else if (results.length) { addSong(results[sel], e.ctrlKey || e.metaKey); q.value = ''; lastQ = null; }
+      else if (results.length && (fineKb || !showingFavs)) { addSong(results[sel], e.ctrlKey || e.metaKey); q.value = ''; lastQ = null; }
       return;
     }
     if (k === 'Backspace' && e.fromParent) { q.value = q.value.slice(0, -1); return; }
@@ -261,5 +321,6 @@
   // ปุ่มสั่งให้จอเล่น (ทีวี/คอม) ขยายเต็มจอ
   $('#btnFull').onclick = () => { if (send({ t: 'fullscreen' })) toast('📺 สั่งจอเล่นให้เต็มจอแล้ว'); };
 
+  if (favs.length) showFavs();
   connect();
 })();
