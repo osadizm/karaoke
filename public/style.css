@@ -118,3 +118,6 @@ b { color: #ffeb3b; font-weight: 600; }
 #help td { padding: 6px 14px; border-bottom: 1px solid rgba(255,255,255,.08); }
 #help td:first-child { color: #ffeb3b; white-space: nowrap; }
 #help h2 { margin-top: 0; font-weight: 400; }
+
+#idle .logo { letter-spacing: 0; line-height: 1.35; }
+#idle .logo-sub { font-size: 24px; font-weight: 300; letter-spacing: 10px; margin: -14px 0 6px 10px; opacity: .85; }

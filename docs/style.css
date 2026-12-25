@@ -330,3 +330,9 @@ body.paused-all .mascot { animation-play-state: paused; }
 #ncnStage .mascot .mc-mouth { transform-origin: 70px 87px; }
 #ncnStage .mascot.hit-sing .mc-mouth { animation: mcSing .22s ease-out; }
 @keyframes mcSing { 0% { transform: scale(1.2, 2.6); filter: brightness(1.6); } 100% { transform: scale(1, 1); } }
+
+#idle .logo { letter-spacing: 0; line-height: 1.35; }
+#idle .logo-sub { font-size: 24px; font-weight: 300; letter-spacing: 10px; margin: -14px 0 6px 10px; opacity: .85; }
+
+/* กล่อง QR แคบลง ไม่ทับปุ่มบนหน้าแรก */
+body:not(.tv) #remoteBox .rb-text { max-width: 180px; }

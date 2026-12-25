@@ -1,7 +1,7 @@
 @echo off
 chcp 65001 >nul
 cd /d "%~dp0"
-title Karaoke Server
+title RongDi Karaoke
 
 where node >nul 2>nul
 if errorlevel 1 (

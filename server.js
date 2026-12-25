@@ -308,7 +308,7 @@ app.post('/api/cache/clear', async (req, res) => {
 
 const server = app.listen(PORT, () => {
   console.log('==============================================');
-  console.log(`  🎤 Karaoke พร้อมใช้งาน: http://localhost:${PORT}`);
+  console.log(`  🎤 ร้องดิ พร้อมใช้งาน: http://localhost:${PORT}`);
   console.log(`  🎹 เวอร์ชันเว็บ (เพลง Nick / รีโมตมือถือ): http://localhost:${PORT}/web/`);
   console.log('==============================================');
   if (!YTDLP_VERSION) console.warn('⚠ ไม่พบ yt-dlp — ใส่ yt-dlp(.exe) ไว้ในโฟลเดอร์ bin/ หรือติดตั้งให้อยู่ใน PATH');

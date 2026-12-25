@@ -1,7 +1,7 @@
 {
   "name": "karaoke-web",
   "version": "1.0.0",
-  "description": "เว็บคาราโอเกะ ดึงเพลงจาก YouTube แยกเสียงซ้าย/ขวา ใช้แป้นพิมพ์ล้วน แบบ Nick Karaoke",
+  "description": "ร้องดิ (RongDi) เว็บคาราโอเกะ ดึงเพลงจาก YouTube แยกเสียงซ้าย/ขวา ใช้แป้นพิมพ์ล้วน",
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
