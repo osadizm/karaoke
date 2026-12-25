@@ -150,8 +150,6 @@
     if (!ncnOpt) return;
     ncnOpt.hidden = !NCN_OK;
     const n = ncn.lib ? ncn.lib.index.length : 0;
-    const ib = $('#ncnIdleBtn');
-    if (ib) ib.textContent = n ? `🎹 คลังเพลง Nick: ${n.toLocaleString()} เพลง (คลิกเพื่ออัปเดต)` : '🎹 เชื่อมคลังเพลง Nick Karaoke ในเครื่อง (F8)';
     ncnOpt.textContent = n ? `🎹 คลังเพลง Nick Karaoke ในเครื่อง: ${n.toLocaleString()} เพลง (F8 อัปเดตรายชื่อ · Shift+F8 เปลี่ยนโฟลเดอร์)`
       : '🎹 กด F8 หรือ F10 (หรือคลิกที่นี่) เพื่อเชื่อมคลังเพลง Nick Karaoke ในเครื่อง';
   }
@@ -825,11 +823,6 @@
   $('#tbKeyUp').addEventListener('click', () => ncnKey(1));
   $('#tbMelody').addEventListener('click', ncnMelody);
   if (ncnOpt) ncnOpt.addEventListener('click', () => connectNcn(false));
-  const ncnIdleBtn = $('#ncnIdleBtn');
-  if (ncnIdleBtn) {
-    ncnIdleBtn.hidden = !NCN_OK || CAST_RX;
-    ncnIdleBtn.addEventListener('click', () => connectNcn(false));
-  }
   $('#tbRemote').addEventListener('click', () => showRemoteFor(20000));
   const tbFull = $('#tbFull');
   if (tbFull) {
@@ -1160,8 +1153,9 @@
     location.reload();
   }
   $('#castStop').addEventListener('click', () => endCast(true));
-  const tbCast = $('#tbCast'), castIdleBtn = $('#castIdleBtn');
-  [tbCast, castIdleBtn].forEach(b => { if (b) { b.hidden = !CAST_OK; b.addEventListener('click', startCast); } });
+  const tbCast = $('#tbCast');
+  tbCast.hidden = !CAST_OK;
+  tbCast.addEventListener('click', startCast);
 
   // ---------- เริ่มต้น ----------
   renderQueue(); updateNextbar(); focusCatcher();
