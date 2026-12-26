@@ -107,7 +107,7 @@
         onStateChange: e => {
           if (e.data === YT.PlayerState.ENDED) { if (!isNcn(state.current) && !card) playNext(); }
           else if (e.data === YT.PlayerState.PLAYING) { els.paused.hidden = true; hideCaptions(); setNeedTap(false); broadcast(); }
-          else if (e.data === YT.PlayerState.PAUSED) broadcast();
+          else if (e.data === YT.PlayerState.PAUSED) { if (state.current && !isNcn(state.current) && !card) els.paused.hidden = false; broadcast(); }
         },
         // YouTube โหลดโมดูลคำบรรยายทีหลัง → ปิดอีกครั้งเมื่อมันโหลด
         onApiChange: hideCaptions,
@@ -628,8 +628,12 @@
   });
   els.catcher.addEventListener('blur', () => setTimeout(focusCatcher, 0));
   window.addEventListener('focus', focusCatcher);
-  // ถ้าโฟกัสหลุดไปที่ iframe ของ YouTube ให้ดึงกลับ
-  window.addEventListener('blur', () => setTimeout(() => { if (document.activeElement && document.activeElement.tagName === 'IFRAME') { document.activeElement.blur(); focusCatcher(); } }, 0));
+  // กดในวิดีโอ YouTube (เช่น "ข้ามโฆษณา") ได้ แล้วดึงโฟกัสกลับมา แป้นพิมพ์จะได้ใช้ต่อได้ทันที
+  // หน่วงเล็กน้อยให้การคลิกในวิดีโอเสร็จก่อน · ไม่ยุ่งกับกรอบรีโมตตอนแคสต์
+  window.addEventListener('blur', () => setTimeout(() => {
+    const a = document.activeElement;
+    if (a && a.tagName === 'IFRAME' && a.id !== 'castFrame') { a.blur(); window.focus(); focusCatcher(); }
+  }, 400));
 
   // ---------- แป้นพิมพ์ ----------
   document.addEventListener('keydown', e => {
@@ -660,6 +664,8 @@
     if (ncn.perm && (k === 'Enter' || k === ' ')) { e.preventDefault(); grantNcnPermission(); return; }
     if (isNcn(state.current) && e.shiftKey && (k === 'ArrowUp' || k === 'ArrowDown')) { e.preventDefault(); ncnKey(k === 'ArrowUp' ? 1 : -1); return; }
     if (isNcn(state.current) && k === 'Tab' && els.search.hidden) { e.preventDefault(); ncnMelody(); return; }
+    // รีโมตทีวี: ปล่อยลูกศร / OK ให้เบราว์เซอร์ทีวีใช้เลื่อนลูกศรชี้และคลิก (ยกเว้นตอนกำลังพิมพ์ในช่องค้นหา)
+    if (isTV && document.activeElement !== els.q && /^(Arrow|Enter$)/.test(k)) return;
     if (k === 'F11') return;
     if (!els.help.hidden && k === 'Escape') { els.help.hidden = true; return; }
 

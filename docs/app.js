@@ -156,7 +156,10 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
             hideCaptions();
             setNeedTap(false);
             broadcast();
-          } else if (e.data === YT.PlayerState.PAUSED) broadcast();
+          } else if (e.data === YT.PlayerState.PAUSED) {
+            if (state.current && !isNcn(state.current) && !card) els.paused.hidden = false;
+            broadcast();
+          }
         },
         // YouTube โหลดโมดูลคำบรรยายทีหลัง → ปิดอีกครั้งเมื่อมันโหลด
         onApiChange: hideCaptions,
@@ -742,11 +745,13 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
   els.catcher.addEventListener("blur", () => setTimeout(focusCatcher, 0));
   window.addEventListener("focus", focusCatcher);
   window.addEventListener("blur", () => setTimeout(() => {
-    if (document.activeElement && document.activeElement.tagName === "IFRAME") {
-      document.activeElement.blur();
+    const a = document.activeElement;
+    if (a && a.tagName === "IFRAME" && a.id !== "castFrame") {
+      a.blur();
+      window.focus();
       focusCatcher();
     }
-  }, 0));
+  }, 400));
   document.addEventListener("keydown", (e) => {
     if (e.isComposing) return;
     if (castKeys(e)) return;
@@ -814,6 +819,7 @@ var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
       ncnMelody();
       return;
     }
+    if (isTV && document.activeElement !== els.q && /^(Arrow|Enter$)/.test(k)) return;
     if (k === "F11") return;
     if (!els.help.hidden && k === "Escape") {
       els.help.hidden = true;

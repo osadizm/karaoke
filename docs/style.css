@@ -122,7 +122,7 @@ b { color: #ffeb3b; font-weight: 600; }
 /* ---------- เฉพาะเวอร์ชัน GitHub Pages ---------- */
 #player, #player iframe {
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; width: 100vw !important; height: 100vh !important;
-  border: 0; pointer-events: none; /* ให้แป้นพิมพ์อยู่กับหน้าเว็บเสมอ */
+  border: 0; /* กดในวิดีโอได้ เช่น ปุ่มข้ามโฆษณา */
 }
 #settings {
   position: fixed; top: 0; right: 0; bottom: 0; left: 0; display: flex; align-items: center; justify-content: center;
